@@ -1,7 +1,12 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from enum import StrEnum
+try:
+    from enum import StrEnum
+except ImportError:
+    from enum import Enum
+    class StrEnum(str, Enum):
+        pass
 
 
 class DomainError(ValueError):
@@ -43,6 +48,14 @@ def number(value, name, scale=2, maximum='99999999.99', strict=False):
         raise DomainError(f'{name}: недопустимое число') from None
 
 
+def flag(value, name):
+    if isinstance(value, bool):
+        return value
+    if type(value) is int and value in (0, 1):
+        return bool(value)
+    raise DomainError(f'{name}: требуется логическое значение')
+
+
 def timestamp(value):
     if isinstance(value, str):
         try:
@@ -73,6 +86,7 @@ class Movie:
     description: str
     duration_min: int
     age_rating: int
+    archived: bool = False
 
     def __post_init__(self):
         positive(self.id, 'ID фильма')
@@ -81,6 +95,7 @@ class Movie:
         positive(self.duration_min, 'Длительность')
         if self.duration_min > 2147483647 or type(self.age_rating) is not int or self.age_rating not in (0, 6, 12, 16, 18):
             raise DomainError('Недопустимая длительность или возрастной рейтинг')
+        object.__setattr__(self, 'archived', flag(self.archived, 'Архивный статус'))
 
     def suitable_for(self, age: int) -> bool:
         if type(age) is not int or age < 0:
@@ -135,11 +150,13 @@ class Tariff:
     id: int
     name: str
     multiplier: Decimal
+    archived: bool = False
 
     def __post_init__(self):
         positive(self.id, 'ID тарифа')
         object.__setattr__(self, 'name', text(self.name, 'Название тарифа', 100))
         object.__setattr__(self, 'multiplier', number(self.multiplier, 'Коэффициент', 3, '999.999', True))
+        object.__setattr__(self, 'archived', flag(self.archived, 'Архивный статус'))
 
     def apply(self, price):
         return number(number(price, 'Цена') * self.multiplier, 'Итог', maximum='9999999999.99')
