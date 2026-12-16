@@ -1,0 +1,46 @@
+"""Два законченных сценария на изолированной временной БД."""
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from modules.storage import Storage
+from modules.movies import Catalog
+from modules.seats import Seats
+from modules.bookings import Bookings
+from modules.models import Conflict
+
+
+def seed(db):
+    c=Catalog(db); s=Seats(db)
+    if c.list_movies(): return
+    movie=c.add_movie('Звёздный маршрут','Фантастика','Экипаж отправляется к далёкой планете.',110,12)
+    other=c.add_movie('Письма из лета','Драма','История о дружбе и новых начинаниях.',95,6)
+    hall=c.add_hall('Большой зал',4,8)
+    now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)+timedelta(days=1)
+    sid=c.add_screening(movie,hall,now,400)
+    c.add_screening(other,hall,now+timedelta(hours=3),350)
+    s.add_tariff('Стандарт',1); s.add_tariff('Льготный','0.75'); s.add_tariff('VIP','1.5')
+    s.set_unavailable(s.get_grid(sid)[3].id)
+
+
+def main():
+    with TemporaryDirectory() as temp:
+        db=Storage(str(Path(temp)/'demo.sqlite3')); db.initialize(); seed(db)
+        c,s,b=Catalog(db),Seats(db),Bookings(db)
+        movie=c.list_movies('фантастика')[0]; session=c.list_screenings(movie.id)[0]
+        tariff=s.list_tariffs()[1]; group=s.find_adjacent(session.id,3)[0]; ids=[x.id for x in group]
+        print('Сценарий 1: поиск фильма → сеанс → 3 соседних места → тариф → бронь')
+        print('Фильм:',movie.title,'Места:',[(x.row_num,x.seat_num) for x in group])
+        print('Предварительная цена:',s.calculate_price(session.id,tariff.id,3))
+        booking=b.create(session.id,ids,tariff.id)
+        print('Бронь:',booking.id,'Стоимость:',booking.total_price,'Заполняемость:',s.occupancy(session.id))
+        print('\nСценарий 2: конфликт → проверка состояния → отмена → повторная бронь')
+        try: b.create(session.id,ids,tariff.id)
+        except Conflict as exc: print('Ожидаемый отказ:',exc)
+        assert len(b.list())==1
+        b.cancel(booking.id)
+        print('После отмены:',s.occupancy(session.id))
+        assert all(x.is_free() for x in s.get_grid(session.id) if x.id in ids)
+        new=b.create(session.id,ids,tariff.id)
+        print('Повторная бронь:',new.id,'Заполняемость:',s.occupancy(session.id))
+
+if __name__=='__main__': main()
