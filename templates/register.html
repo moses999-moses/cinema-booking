@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="auth-wrap">
+  <article class="auth-card">
+    <h1>Регистрация</h1>
+    <p class="muted">Создайте аккаунт для управления своими бронированиями.</p>
+    <form method="post" action="/register" class="auth-form">
+      <label>Логин
+        <input name="username" required minlength="3" placeholder="Минимум 3 символа" autocomplete="username">
+      </label>
+      <label>Пароль
+        <input name="password" type="password" required minlength="4" placeholder="Минимум 4 символа" autocomplete="new-password">
+      </label>
+      <button type="submit">Создать аккаунт</button>
+    </form>
+    <p class="auth-footer">Уже есть аккаунт? <a href="/login">Войти</a></p>
+  </article>
+</div>
+{% endblock %}

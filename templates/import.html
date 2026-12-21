@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Импорт фильмов</h1>
+    <p class="muted">Загрузка из CSV или JSON с проверкой структуры, дубликатов и бизнес-правил.</p>
+  </div>
+  <a class="btn-link" href="/admin">← В панель администратора</a>
+</div>
+
+<section class="panel">
+  <form method="post" action="/admin/import" enctype="multipart/form-data" class="inline-form">
+    <input type="file" name="file" accept=".csv,.json" required>
+    <button type="submit">Загрузить и проверить</button>
+  </form>
+  <p class="hint">Обязательные поля: <code>title</code>, <code>genre</code>, <code>description</code>, <code>duration_min</code> (1–600), <code>age_rating</code> (0, 6, 12, 16, 18).</p>
+</section>
+
+{% if preview %}
+<section class="panel">
+  <h2>Предварительный просмотр: {{ preview.filename }}</h2>
+  <div class="kpi-grid">
+    <div class="kpi"><small>Всего строк</small><strong>{{ preview.total }}</strong></div>
+    <div class="kpi"><small>Готово к импорту</small><strong>{{ preview.valid|length }}</strong></div>
+    <div class="kpi"><small>Отклонено</small><strong>{{ preview.errors|length }}</strong></div>
+  </div>
+
+  {% if preview.valid %}
+  <h3>Корректные записи</h3>
+  <table>
+    <thead><tr><th>Строка</th><th>Название</th><th>Жанр</th><th>Мин.</th><th>Возраст</th></tr></thead>
+    <tbody>
+      {% for r in preview.valid %}
+      <tr>
+        <td>{{ r.row }}</td><td>{{ r.title }}</td><td>{{ r.genre }}</td><td>{{ r.duration_min }}</td><td>{{ r.age_rating }}+</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/admin/import/confirm" class="confirm-bar" onsubmit="return confirm('Подтвердить импорт {{ preview.valid|length }} записей?');">
+    <input type="hidden" name="filename" value="{{ preview.filename }}">
+    <input type="hidden" name="payload_json" value="{{ payload_json }}">
+    <button type="submit">Подтвердить импорт ({{ preview.valid|length }})</button>
+    <a class="btn-link" href="/admin/import">Отмена</a>
+  </form>
+  {% endif %}
+
+  {% if preview.errors %}
+  <h3>Отчёт об ошибках</h3>
+  <table>
+    <thead><tr><th>Строка</th><th>Название</th><th>Причина отказа</th></tr></thead>
+    <tbody>
+      {% for e in preview.errors %}
+      <tr class="row-error">
+        <td>{{ e.row }}</td><td>{{ e.title or '—' }}</td><td>{{ e.reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if result %}
+<section class="panel">
+  <h2>Результат импорта ({{ filename }})</h2>
+  <div class="kpi-grid">
+    <div class="kpi"><small>Успешно импортировано</small><strong>{{ result.imported|length }}</strong></div>
+    <div class="kpi"><small>Отклонено</small><strong>{{ result.failed|length }}</strong></div>
+  </div>
+  {% if result.imported %}
+  <table>
+    <thead><tr><th>ID</th><th>Фильм</th></tr></thead>
+    <tbody>
+      {% for item in result.imported %}
+      <tr class="row-ok"><td>#{{ item.id }}</td><td>{{ item.title }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if result.failed %}
+  <h3>Отклонённые записи</h3>
+  <table>
+    <thead><tr><th>Строка</th><th>Название</th><th>Причина</th></tr></thead>
+    <tbody>
+      {% for f in result.failed %}
+      <tr class="row-error"><td>{{ f.row }}</td><td>{{ f.title }}</td><td>{{ f.reason }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

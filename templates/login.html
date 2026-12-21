@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="auth-wrap">
+  <article class="auth-card">
+    <h1>Вход в систему</h1>
+    <p class="muted">Введите учётные данные для доступа к бронированиям и панели управления.</p>
+    <form method="post" action="/login" class="auth-form">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <label>Логин
+        <input name="username" required minlength="3" placeholder="Введите логин" autocomplete="username">
+      </label>
+      <label>Пароль
+        <input name="password" type="password" required minlength="4" placeholder="Введите пароль" autocomplete="current-password">
+      </label>
+      <button type="submit">Войти</button>
+    </form>
+    <p class="auth-footer">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+  </article>
+</div>
+{% endblock %}

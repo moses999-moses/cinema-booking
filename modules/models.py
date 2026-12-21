@@ -21,6 +21,14 @@ class Conflict(DomainError):
     pass
 
 
+class Unauthorized(DomainError):
+    pass
+
+
+class Forbidden(DomainError):
+    pass
+
+
 def positive(value, name):
     if type(value) is not int or value <= 0 or value > 2**63 - 1:
         raise DomainError(f'{name}: требуется положительное целое число')
@@ -76,6 +84,36 @@ class SeatStatus(StrEnum):
 class BookingStatus(StrEnum):
     ACTIVE = 'active'
     CANCELLED = 'cancelled'
+
+
+class UserRole(StrEnum):
+    USER = 'user'
+    ADMIN = 'admin'
+
+
+@dataclass(frozen=True)
+class User:
+    id: int
+    username: str
+    password_hash: str
+    role: UserRole = UserRole.USER
+    created_at: datetime | None = None
+
+    def __post_init__(self):
+        positive(self.id, 'ID пользователя')
+        object.__setattr__(self, 'username', text(self.username, 'Имя пользователя', 100))
+        if len(self.username) < 3:
+            raise DomainError('Имя пользователя должно содержать минимум 3 символа')
+        object.__setattr__(self, 'password_hash', text(self.password_hash, 'Хеш пароля'))
+        try:
+            object.__setattr__(self, 'role', UserRole(self.role))
+        except ValueError:
+            raise DomainError('Неизвестная роль пользователя') from None
+        if self.created_at is not None:
+            object.__setattr__(self, 'created_at', timestamp(self.created_at))
+
+    def is_admin(self) -> bool:
+        return self.role == UserRole.ADMIN
 
 
 @dataclass(frozen=True)
@@ -195,10 +233,13 @@ class Booking:
     total_price: Decimal
     status: BookingStatus
     created_at: datetime
+    user_id: int | None = None
 
     def __post_init__(self):
         for f in ('id', 'screening_id', 'tariff_id'):
             positive(getattr(self, f), f)
+        if self.user_id is not None:
+            positive(self.user_id, 'ID пользователя')
         object.__setattr__(self, 'total_price', number(self.total_price, 'Итог', maximum='9999999999.99'))
         object.__setattr__(self, 'created_at', timestamp(self.created_at))
         try:

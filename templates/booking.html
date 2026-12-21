@@ -1,1 +1,23 @@
-{% extends 'base.html' %}{% block content %}<h1>Бронирование №{{ booking.id }}</h1><article><p>Сеанс №{{ booking.screening_id }}</p><p>Статус: {{ 'Активна' if booking.is_active() else 'Отменена' }}</p><h2>{{ booking.total_price }} ₽</h2>{% if booking.is_active() %}<form method="post" action="/bookings/{{ booking.id }}/cancel"><button>Отменить бронь</button></form>{% endif %}</article>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<h1>Бронирование №{{ booking.id }}</h1>
+<article>
+  <p>Сеанс №{{ booking.screening_id }}</p>
+  <p>Статус: <strong>{{ 'Активна' if booking.is_active() else 'Отменена' }}</strong></p>
+  <p>Выбранные места (история заказа сохраняется):
+    {% if seat_history %}
+      {% for st in seat_history %}
+        <span class="seat-pill">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
+      {% endfor %}
+    {% else %}
+      —
+    {% endif %}
+  </p>
+  <h2>{{ booking.total_price }} ₽</h2>
+  {% if booking.is_active() %}
+  <form method="post" action="/bookings/{{ booking.id }}/cancel">
+    <button>Отменить бронь</button>
+  </form>
+  {% endif %}
+</article>
+{% endblock %}

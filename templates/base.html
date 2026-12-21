@@ -1,1 +1,308 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Кинотеатр</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head><body><header><nav><a class="brand" href="/">КИНО / БРОНЬ</a><a href="/">Афиша</a><a href="/admin">Администратор</a><form action="/bookings"><input name="id" type="number" min="1" placeholder="Номер брони" required><button>Найти</button></form></nav></header><main>{% block content %}{% endblock %}</main><footer>Учебная система бронирования · без оплаты</footer></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Кинотеатр</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="/">КИНО / БРОНЬ</a>
+      <a href="/">Афиша</a>
+      {% if current_user %}
+        <a href="/my-bookings">Мои брони</a>
+        {% if current_user.is_admin() %}
+          <a href="/admin">Администратор</a>
+        {% endif %}
+      {% endif %}
+      <form action="/bookings" method="get">
+        <input name="id" type="number" min="1" placeholder="Номер брони" required>
+        <button>Найти</button>
+      </form>
+      <div class="auth-nav">
+        {% if current_user %}
+          <span class="user-badge">{{ current_user.username }} ({{ current_user.role }})</span>
+          <form method="post" action="/logout" class="inline-form">
+            <button type="submit" class="btn-secondary">Выйти</button>
+          </form>
+        {% else %}
+          <a href="/login">Войти</a>
+          <a href="/register">Регистрация</a>
+        {% endif %}
+      </div>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+
+  <script>
+    (function () {
+      var MONTHS = [
+        'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+        'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+      ];
+      var WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+      function closeAllPopovers(except) {
+        document.querySelectorAll('.custom-select.open, .custom-date.open').forEach(function (el) {
+          if (el !== except) el.classList.remove('open');
+        });
+      }
+
+      function pad(n) { return n < 10 ? '0' + n : '' + n; }
+      function toIso(y, m, d) { return y + '-' + pad(m + 1) + '-' + pad(d); }
+      function parseIso(val) {
+        if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return null;
+        var p = val.split('-').map(Number);
+        return new Date(p[0], p[1] - 1, p[2]);
+      }
+      function formatRu(dt) {
+        return pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.' + dt.getFullYear();
+      }
+
+      document.querySelectorAll('select').forEach(function (select) {
+        if (select.dataset.customized) return;
+        select.dataset.customized = '1';
+        select.classList.add('custom-select-native');
+
+        var wrap = document.createElement('div');
+        wrap.className = 'custom-select';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'custom-select-btn';
+
+        var label = document.createElement('span');
+        var arrow = document.createElement('span');
+        arrow.className = 'custom-select-arrow';
+        arrow.textContent = '▾';
+        btn.appendChild(label);
+        btn.appendChild(arrow);
+
+        var menu = document.createElement('div');
+        menu.className = 'custom-select-menu';
+
+        function sync() {
+          var opt = select.options[select.selectedIndex];
+          label.textContent = opt ? opt.textContent : '';
+          Array.prototype.forEach.call(menu.children, function (item, idx) {
+            item.classList.toggle('is-selected', idx === select.selectedIndex);
+          });
+        }
+
+        Array.prototype.forEach.call(select.options, function (opt, idx) {
+          var item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'custom-select-option';
+          item.textContent = opt.textContent;
+          item.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          item.addEventListener('click', function (e) {
+            e.stopPropagation();
+            select.selectedIndex = idx;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            sync();
+            wrap.classList.remove('open');
+          });
+          menu.appendChild(item);
+        });
+
+        btn.addEventListener('pointerdown', function (e) {
+          e.stopPropagation();
+          closeAllPopovers(wrap);
+        });
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var willOpen = !wrap.classList.contains('open');
+          closeAllPopovers(wrap);
+          wrap.classList.toggle('open', willOpen);
+        });
+
+        sync();
+        select.parentNode.insertBefore(wrap, select.nextSibling);
+        wrap.appendChild(btn);
+        wrap.appendChild(menu);
+      });
+
+      document.querySelectorAll('input[type="date"]').forEach(function (input) {
+        if (input.dataset.customized) return;
+        input.dataset.customized = '1';
+        input.classList.add('custom-date-native');
+
+        var wrap = document.createElement('div');
+        wrap.className = 'custom-date';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'custom-date-btn';
+
+        var btnText = document.createElement('span');
+        var btnIcon = document.createElement('span');
+        btnIcon.textContent = '📅';
+        btn.appendChild(btnText);
+        btn.appendChild(btnIcon);
+
+        var pop = document.createElement('div');
+        pop.className = 'custom-date-popover';
+        pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+
+        var head = document.createElement('div');
+        head.className = 'cal-head';
+        var title = document.createElement('div');
+        title.className = 'cal-title';
+        var nav = document.createElement('div');
+        nav.className = 'cal-nav';
+        var prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.textContent = '‹';
+        var nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.textContent = '›';
+        nav.appendChild(prevBtn);
+        nav.appendChild(nextBtn);
+        head.appendChild(title);
+        head.appendChild(nav);
+
+        var weekdays = document.createElement('div');
+        weekdays.className = 'cal-weekdays';
+        WEEKDAYS.forEach(function (wd) {
+          var s = document.createElement('span');
+          s.textContent = wd;
+          weekdays.appendChild(s);
+        });
+
+        var grid = document.createElement('div');
+        grid.className = 'cal-grid';
+
+        var foot = document.createElement('div');
+        foot.className = 'cal-foot';
+        var clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'btn-secondary';
+        clearBtn.textContent = 'Очистить';
+        var todayBtn = document.createElement('button');
+        todayBtn.type = 'button';
+        todayBtn.textContent = 'Сегодня';
+        foot.appendChild(clearBtn);
+        foot.appendChild(todayBtn);
+
+        pop.appendChild(head);
+        pop.appendChild(weekdays);
+        pop.appendChild(grid);
+        pop.appendChild(foot);
+
+        var now = new Date();
+        var selected = parseIso(input.value);
+        var viewYear = selected ? selected.getFullYear() : now.getFullYear();
+        var viewMonth = selected ? selected.getMonth() : now.getMonth();
+
+        function syncButton() {
+          var dt = parseIso(input.value);
+          if (dt) {
+            btnText.textContent = formatRu(dt);
+            btn.classList.remove('is-placeholder');
+          } else {
+            btnText.textContent = 'дд.мм.гггг';
+            btn.classList.add('is-placeholder');
+          }
+        }
+
+        function renderCalendar() {
+          title.textContent = MONTHS[viewMonth] + ' ' + viewYear;
+          grid.innerHTML = '';
+
+          var first = new Date(viewYear, viewMonth, 1);
+          var startOffset = (first.getDay() + 6) % 7;
+          var startDate = new Date(viewYear, viewMonth, 1 - startOffset);
+          var todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
+          var selIso = input.value || '';
+
+          for (var i = 0; i < 42; i++) {
+            var d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+            var iso = toIso(d.getFullYear(), d.getMonth(), d.getDate());
+            var dayBtn = document.createElement('button');
+            dayBtn.type = 'button';
+            dayBtn.className = 'cal-day';
+            dayBtn.textContent = String(d.getDate());
+            if (d.getMonth() !== viewMonth) dayBtn.classList.add('is-outside');
+            if (iso === todayIso) dayBtn.classList.add('is-today');
+            if (iso === selIso) dayBtn.classList.add('is-selected');
+            (function (pickedIso) {
+              dayBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                input.value = pickedIso;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                syncButton();
+                wrap.classList.remove('open');
+              });
+            })(iso);
+            grid.appendChild(dayBtn);
+          }
+        }
+
+        prevBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          viewMonth -= 1;
+          if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+          renderCalendar();
+        });
+
+        nextBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          viewMonth += 1;
+          if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+          renderCalendar();
+        });
+
+        clearBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          input.value = '';
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          syncButton();
+          renderCalendar();
+          wrap.classList.remove('open');
+        });
+
+        todayBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var iso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
+          input.value = iso;
+          viewYear = now.getFullYear();
+          viewMonth = now.getMonth();
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          syncButton();
+          renderCalendar();
+          wrap.classList.remove('open');
+        });
+
+        btn.addEventListener('pointerdown', function (e) {
+          e.stopPropagation();
+          closeAllPopovers(wrap);
+        });
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var willOpen = !wrap.classList.contains('open');
+          closeAllPopovers(wrap);
+          if (willOpen) {
+            var dt = parseIso(input.value);
+            if (dt) { viewYear = dt.getFullYear(); viewMonth = dt.getMonth(); }
+            renderCalendar();
+          }
+          wrap.classList.toggle('open', willOpen);
+        });
+
+        syncButton();
+        input.parentNode.insertBefore(wrap, input.nextSibling);
+        wrap.appendChild(btn);
+        wrap.appendChild(pop);
+      });
+
+      document.addEventListener('pointerdown', function () { closeAllPopovers(null); });
+      document.addEventListener('click', function () { closeAllPopovers(null); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeAllPopovers(null);
+      });
+    })();
+  </script>
+</body>
+</html>

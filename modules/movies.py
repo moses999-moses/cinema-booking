@@ -1,4 +1,4 @@
-from datetime import date, timezone
+from datetime import date, datetime, timedelta, timezone
 from .models import Movie, Hall, Screening, DomainError, Conflict, positive
 
 
@@ -56,16 +56,27 @@ class Catalog:
         with self.db.transaction() as tx:
             return tx.require('movies', Movie, movie_id)
 
-    def list_movies(self, query='', include_archived=False):
+    def list_movies(self, query='', include_archived=False, sort='id'):
         if not isinstance(query, str):
             raise DomainError('Поисковый запрос должен быть строкой')
         with self.db.transaction() as tx:
             movies = [Movie(**row) for row in tx.all('SELECT * FROM movies ORDER BY id')]
         term = query.casefold()
-        return [
+        result = [
             m for m in movies
             if (include_archived or not m.archived) and term in (m.title + ' ' + m.genre).casefold()
         ]
+        if sort == 'title':
+            result.sort(key=lambda m: m.title.casefold())
+        elif sort == 'duration_asc':
+            result.sort(key=lambda m: m.duration_min)
+        elif sort == 'duration_desc':
+            result.sort(key=lambda m: m.duration_min, reverse=True)
+        elif sort == 'age_asc':
+            result.sort(key=lambda m: m.age_rating)
+        elif sort == 'age_desc':
+            result.sort(key=lambda m: m.age_rating, reverse=True)
+        return result
 
     def add_hall(self, name, rows_count, seats_per_row):
         hall = Hall(1, name, rows_count, seats_per_row)
@@ -86,9 +97,32 @@ class Catalog:
             if movie.archived:
                 raise Conflict('Нельзя создать сеанс для архивного фильма')
             hall = tx.require('halls', Hall, hall_id, lock=True)
+
+            new_start = screening.start_time.astimezone(timezone.utc)
+            new_end = new_start + timedelta(minutes=movie.duration_min)
+            existing_rows = tx.all(
+                """
+                SELECT s.id, s.start_time, m.duration_min
+                FROM screenings s
+                JOIN movies m ON m.id = s.movie_id
+                WHERE s.hall_id = ?
+                """,
+                (hall_id,),
+            )
+            for row in existing_rows:
+                raw_start = row['start_time']
+                ex_start = (
+                    datetime.fromisoformat(raw_start).astimezone(timezone.utc)
+                    if isinstance(raw_start, str)
+                    else raw_start.astimezone(timezone.utc)
+                )
+                ex_end = ex_start + timedelta(minutes=row['duration_min'])
+                if new_start < ex_end and ex_start < new_end:
+                    raise Conflict(f"Сеанс пересекается по времени с сеансом #{row['id']} в этом зале")
+
             sid = tx.insert(
                 'INSERT INTO screenings(movie_id, hall_id, start_time, base_price) VALUES(?,?,?,?)',
-                (movie_id, hall_id, screening.start_time.astimezone(timezone.utc).isoformat(), screening.base_price),
+                (movie_id, hall_id, new_start.isoformat(), screening.base_price),
             )
             for row in range(1, hall.rows_count + 1):
                 for seat in range(1, hall.seats_per_row + 1):
@@ -102,7 +136,7 @@ class Catalog:
         with self.db.transaction() as tx:
             return tx.require('screenings', Screening, screening_id)
 
-    def list_screenings(self, movie_id=None, day=None):
+    def list_screenings(self, movie_id=None, day=None, include_archived=True, sort='start_time'):
         if movie_id is not None:
             positive(movie_id, 'ID фильма')
         target_day = None
@@ -114,9 +148,49 @@ class Catalog:
         with self.db.transaction() as tx:
             if movie_id is not None:
                 tx.require('movies', Movie, movie_id)
-            all_screenings = [Screening(**row) for row in tx.all('SELECT * FROM screenings ORDER BY start_time, id')]
-        return [
-            s for s in all_screenings
-            if (movie_id is None or s.movie_id == movie_id)
-            and (target_day is None or s.start_time.astimezone(timezone.utc).date() == target_day)
-        ]
+            rows = tx.all(
+                """
+                SELECT s.*, m.archived AS movie_archived
+                FROM screenings s
+                JOIN movies m ON m.id = s.movie_id
+                ORDER BY s.start_time, s.id
+                """
+            )
+        result = []
+        for row in rows:
+            is_archived = bool(row.pop('movie_archived'))
+            if not include_archived and is_archived:
+                continue
+            s = Screening(**row)
+            if (movie_id is None or s.movie_id == movie_id) and (
+                target_day is None or s.start_time.astimezone(timezone.utc).date() == target_day
+            ):
+                result.append(s)
+
+        if sort == 'price_asc':
+            result.sort(key=lambda s: (s.base_price, s.start_time))
+        elif sort == 'price_desc':
+            result.sort(key=lambda s: (-s.base_price, s.start_time))
+        elif sort == 'start_time_desc':
+            result.sort(key=lambda s: s.start_time, reverse=True)
+        return result
+
+    def bulk_archive_movies(self, movie_ids, archived=True):
+        if type(archived) is not bool:
+            raise DomainError('Ожидается логическое значение')
+        if not isinstance(movie_ids, (list, tuple)) or not movie_ids:
+            raise DomainError('Выберите хотя бы один фильм')
+        succeeded = []
+        failed = []
+        seen = set()
+        for raw_id in movie_ids:
+            try:
+                mid = int(raw_id)
+                if mid in seen:
+                    continue
+                seen.add(mid)
+                m = self.archive_movie(mid, archived=archived)
+                succeeded.append({'id': m.id, 'title': m.title})
+            except (ValueError, TypeError, DomainError) as exc:
+                failed.append({'id': raw_id, 'reason': str(exc)})
+        return {'succeeded': succeeded, 'failed': failed}

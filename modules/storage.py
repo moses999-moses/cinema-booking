@@ -93,6 +93,8 @@ class Transaction:
         sql = f'SELECT * FROM {table} WHERE id=?' + (self.lock if lock else '')
         row = self.one(sql, (item_id,))
         if row is None:
+            if table == 'bookings':
+                raise NotFound('Данная бронь не найдена')
             raise NotFound(f'Объект {table} #{item_id} не найден')
         return model(**row)
 

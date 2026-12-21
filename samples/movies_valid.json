@@ -1,0 +1,16 @@
+[
+  {
+    "title": "Город огней",
+    "genre": "Драма",
+    "description": "История уличного музыканта.",
+    "duration_min": 96,
+    "age_rating": 12
+  },
+  {
+    "title": "Орбита 9",
+    "genre": "Фантастика",
+    "description": "Ремонтная миссия на дальнем спутнике.",
+    "duration_min": 132,
+    "age_rating": 16
+  }
+]

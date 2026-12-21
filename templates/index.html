@@ -1,1 +1,54 @@
-{% extends 'base.html' %}{% block content %}<h1>Афиша кинотеатра</h1><p>Выберите фильм и удобный сеанс.</p><form class="filters"><input name="q" placeholder="Название или жанр" value="{{ request.args.get('q','') }}"><input type="date" name="day" value="{{ request.args.get('day','') }}"><button>Найти</button></form><div class="cards">{% for movie in movies %}<article><span class="tag">{{ movie.genre }} · {{ movie.age_rating }}+</span><h2>{{ movie.title }}</h2><p>{{ movie.description }}</p><p>{{ movie.duration_min }} мин.</p>{% for s in sessions if s.movie_id==movie.id %}<a class="session" href="/screenings/{{ s.id }}">{{ s.start_time.strftime('%d.%m %H:%M') }} UTC · {{ halls[s.hall_id].name }} · {{ s.base_price }} ₽ <small>Занято {{ occupancy[s.id].percent }}%</small></a>{% else %}<p>Нет сеансов</p>{% endfor %}</article>{% else %}<p>Фильмы не найдены.</p>{% endfor %}</div>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Афиша кинотеатра</h1>
+    <p>Выберите фильм и удобный сеанс.</p>
+  </div>
+</div>
+
+<form class="filters" method="get">
+  <input name="q" placeholder="Название или жанр" value="{{ request.args.get('q','') }}">
+  <input type="date" name="day" value="{{ request.args.get('day','') }}">
+  <select name="sort" title="Сортировка фильмов">
+    <option value="id" {% if sort_movies=='id' %}selected{% endif %}>По умолчанию</option>
+    <option value="title" {% if sort_movies=='title' %}selected{% endif %}>По названию (А–Я)</option>
+    <option value="duration_asc" {% if sort_movies=='duration_asc' %}selected{% endif %}>Короткие сначала</option>
+    <option value="duration_desc" {% if sort_movies=='duration_desc' %}selected{% endif %}>Длинные сначала</option>
+    <option value="age_asc" {% if sort_movies=='age_asc' %}selected{% endif %}>Рейтинг ↑</option>
+    <option value="age_desc" {% if sort_movies=='age_desc' %}selected{% endif %}>Рейтинг ↓</option>
+  </select>
+  <select name="s_sort" title="Сортировка сеансов">
+    <option value="start_time" {% if sort_screenings=='start_time' %}selected{% endif %}>Время ↑</option>
+    <option value="start_time_desc" {% if sort_screenings=='start_time_desc' %}selected{% endif %}>Время ↓</option>
+    <option value="price_asc" {% if sort_screenings=='price_asc' %}selected{% endif %}>Цена ↑</option>
+    <option value="price_desc" {% if sort_screenings=='price_desc' %}selected{% endif %}>Цена ↓</option>
+  </select>
+  <button>Найти</button>
+</form>
+
+<div class="cards">
+  {% for m in movies %}
+  <article>
+    <div class="meta">{{ m.genre }} · {{ m.age_rating }}+ · {{ m.duration_min }} мин.</div>
+    <h2>{{ m.title }}</h2>
+    <p>{{ m.description }}</p>
+    <div class="showtimes">
+      {% for s in sessions if s.movie_id == m.id %}
+        {% set occ = occupancy[s.id] %}
+        <a class="showtime-chip" href="/screenings/{{ s.id }}">
+          <span>{{ s.start_time.strftime('%d.%m %H:%M') }} UTC</span>
+          <span>· {{ halls[s.hall_id].name if s.hall_id in halls else 'Зал' }}</span>
+          <span>· {{ s.base_price }} ₽</span>
+          <span class="showtime-occ">{{ occ.percent }}%</span>
+        </a>
+      {% else %}
+        <span class="muted">Нет ближайших сеансов</span>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <div class="panel">Фильмы не найдены.</div>
+  {% endfor %}
+</div>
+{% endblock %}

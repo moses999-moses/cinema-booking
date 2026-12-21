@@ -1,24 +1,85 @@
 """Точка входа: веб-приложение или автономная демонстрация."""
 import argparse
+import csv
+import io
+import json
+import os
+from datetime import datetime, timezone
+from functools import wraps
+
 from modules.storage import Storage
 from modules.movies import Catalog
 from modules.seats import Seats
 from modules.bookings import Bookings
-from modules.models import DomainError, NotFound
+from modules.auth import Auth
+from modules.audit import AuditLog
+from modules.analytics import Analytics
+from modules.importer import MovieImporter
+from modules.backup import BackupManager
+from modules.models import DomainError, NotFound, Unauthorized, Forbidden
 from demo import seed
 
 
-def create_app(db=None):
-    from flask import Flask, render_template, request, redirect, url_for
+def create_app(db=None, backup_dir=None):
+    from flask import Flask, Response, render_template, request, redirect, url_for, session as flask_session
 
     app = Flask(__name__)
+    app.secret_key = os.getenv('SECRET_KEY', 'cinema-dev-secret-key-change-in-prod')
     db = db or Storage()
     db.initialize()
-    catalog, seats, bookings = Catalog(db), Seats(db), Bookings(db)
+    catalog = Catalog(db)
+    seats = Seats(db)
+    bookings = Bookings(db)
+    auth = Auth(db)
+    audit = AuditLog(db)
+    analytics = Analytics(db)
+    importer = MovieImporter(db, catalog)
+    backups = BackupManager(db, backup_dir=backup_dir)
+
+    def current_user():
+        uid = flask_session.get('user_id')
+        if not uid:
+            return None
+        try:
+            return auth.get(uid)
+        except NotFound:
+            flask_session.pop('user_id', None)
+            return None
+
+    @app.context_processor
+    def inject_user():
+        return {'current_user': current_user()}
+
+    def login_required(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if current_user() is None:
+                return redirect(url_for('login', next=request.path))
+            return fn(*args, **kwargs)
+        return wrapper
+
+    def admin_required(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            user = current_user()
+            if user is None:
+                return redirect(url_for('login', next=request.path))
+            if not user.is_admin():
+                raise Forbidden('Доступ разрешён только администратору')
+            return fn(*args, **kwargs)
+        return wrapper
 
     @app.errorhandler(NotFound)
     def not_found(exc):
         return render_template('error.html', message=str(exc)), 404
+
+    @app.errorhandler(Unauthorized)
+    def unauthorized(exc):
+        return render_template('error.html', message=str(exc)), 401
+
+    @app.errorhandler(Forbidden)
+    def forbidden(exc):
+        return render_template('error.html', message=str(exc)), 403
 
     @app.errorhandler(DomainError)
     def domain_error(exc):
@@ -32,123 +93,371 @@ def create_app(db=None):
         except (ValueError, TypeError):
             raise DomainError(f'Введите корректное целое {label}') from None
 
+    @app.get('/login')
+    def login():
+        return render_template('login.html', next_url=request.args.get('next', ''))
+
+    @app.post('/login')
+    def login_post():
+        user = auth.authenticate(request.form.get('username', ''), request.form.get('password', ''))
+        flask_session['user_id'] = user.id
+        audit.log('login', 'users', user.id, f'Вход пользователя {user.username}', user_id=user.id)
+        next_url = request.form.get('next', '')
+        if next_url and next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(url_for('admin' if user.is_admin() else 'index'))
+
+    @app.get('/register')
+    def register():
+        return render_template('register.html')
+
+    @app.post('/register')
+    def register_post():
+        user = auth.register(request.form.get('username', ''), request.form.get('password', ''), role='user')
+        flask_session['user_id'] = user.id
+        audit.log('register', 'users', user.id, f'Регистрация {user.username}', user_id=user.id)
+        return redirect(url_for('index'))
+
+    @app.post('/logout')
+    def logout():
+        user = current_user()
+        if user:
+            audit.log('logout', 'users', user.id, f'Выход {user.username}', user_id=user.id)
+        flask_session.pop('user_id', None)
+        return redirect(url_for('index'))
+
     @app.get('/')
     def index():
-        movies = catalog.list_movies(request.args.get('q', ''))
-        sessions = catalog.list_screenings(day=request.args.get('day') or None)
+        q = request.args.get('q', '')
+        day = request.args.get('day') or None
+        sort_movies = request.args.get('sort', 'id')
+        sort_screenings = request.args.get('s_sort', 'start_time')
+        movies = catalog.list_movies(q, sort=sort_movies)
+        sessions = catalog.list_screenings(day=day, include_archived=False, sort=sort_screenings)
         halls = {h.id: h for h in catalog.list_halls()}
         occupancy = {s.id: seats.occupancy(s.id) for s in sessions}
-        return render_template('index.html', movies=movies, sessions=sessions, halls=halls, occupancy=occupancy)
+        return render_template(
+            'index.html',
+            movies=movies,
+            sessions=sessions,
+            halls=halls,
+            occupancy=occupancy,
+            sort_movies=sort_movies,
+            sort_screenings=sort_screenings,
+        )
 
     @app.get('/screenings/<int:sid>')
     def screening(sid):
-        session = catalog.get_screening(sid)
+        session_obj = catalog.get_screening(sid)
+        movie = catalog.get_movie(session_obj.movie_id)
+        is_started = session_obj.start_time.astimezone(timezone.utc) <= datetime.now(timezone.utc)
+        can_book = (not movie.archived) and (not is_started)
+        block_reason = None
+        if movie.archived:
+            block_reason = 'Этот фильм находится в архиве. Бронирование недоступно.'
+        elif is_started:
+            block_reason = 'Сеанс уже начался. Бронирование недоступно.'
+
         grid = seats.get_grid(sid)
         count_raw = request.args.get('count', '').strip()
         groups = seats.find_adjacent(sid, parse_int(count_raw, 'количество мест')) if count_raw else None
         chosen = {x.id for x in groups[0]} if groups else set()
         return render_template(
             'screening.html',
-            session=session,
-            movie=catalog.get_movie(session.movie_id),
+            session=session_obj,
+            movie=movie,
             grid=grid,
             groups=groups,
             chosen=chosen,
             tariffs=seats.list_tariffs(),
             occupancy=seats.occupancy(sid),
+            can_book=can_book,
+            block_reason=block_reason,
         )
 
     @app.post('/screenings/<int:sid>/book')
+    @login_required
     def book(sid):
+        user = current_user()
         seat_ids = [parse_int(x, 'ID места') for x in request.form.getlist('seat_ids')]
         tariff_id = parse_int(request.form.get('tariff_id'), 'ID тарифа')
-        booking = bookings.create(sid, seat_ids, tariff_id)
-        return redirect(url_for('booking', bid=booking.id))
+        created = bookings.create(sid, seat_ids, tariff_id, user_id=user.id)
+        audit.log(
+            'create_booking', 'bookings', created.id,
+            f'Сеанс #{sid}, мест: {len(seat_ids)}, сумма: {created.total_price}',
+            user_id=user.id,
+        )
+        return redirect(url_for('booking', bid=created.id))
+
+    @app.get('/my-bookings')
+    @login_required
+    def my_bookings():
+        user = current_user()
+        items = bookings.list_by_user(user.id)
+        seats_map = {b.id: bookings.get_seats(b.id) for b in items}
+        return render_template('my_bookings.html', bookings=items, seats_map=seats_map)
 
     @app.get('/bookings/<int:bid>')
+    @login_required
     def booking(bid):
-        return render_template('booking.html', booking=bookings.get(bid))
+        user = current_user()
+        item = bookings.get(bid)
+        if not user.is_admin() and item.user_id != user.id:
+            raise Forbidden('Вы можете просматривать только свои бронирования')
+        return render_template('booking.html', booking=item, seat_history=bookings.get_seats(bid))
 
     @app.post('/bookings/<int:bid>/cancel')
+    @login_required
     def cancel(bid):
+        user = current_user()
+        item = bookings.get(bid)
+        if not user.is_admin() and item.user_id != user.id:
+            raise Forbidden('Нельзя отменять чужое бронирование')
         bookings.cancel(bid)
+        audit.log('cancel_booking', 'bookings', bid, 'Отмена бронирования', user_id=user.id)
         return redirect(url_for('booking', bid=bid))
 
     @app.get('/bookings')
+    @login_required
     def lookup():
         return redirect(url_for('booking', bid=parse_int(request.args.get('id'), 'номер брони')))
 
-    @app.get('/admin')
-    def admin():
+    def render_admin(date_from=None, date_to=None, bulk_result=None):
         sessions = catalog.list_screenings()
+        report = analytics.summary(date_from=date_from, date_to=date_to)
+        logs = audit.list_recent(limit=50)
+        all_bookings = bookings.list()
         return render_template(
             'admin.html',
             movies=catalog.list_movies(include_archived=True),
             halls=catalog.list_halls(),
             tariffs=seats.list_tariffs(include_archived=True),
             sessions=sessions,
+            all_bookings=all_bookings,
             occupancy={s.id: seats.occupancy(s.id) for s in sessions},
+            report=report,
+            logs=logs,
+            bulk_result=bulk_result,
+        )
+
+    @app.get('/admin')
+    @admin_required
+    def admin():
+        date_from = request.args.get('date_from', '').strip() or None
+        date_to = request.args.get('date_to', '').strip() or None
+        return render_admin(date_from=date_from, date_to=date_to)
+
+    # --- Импорт данных ---
+    @app.get('/admin/import')
+    @admin_required
+    def import_page():
+        return render_template('import.html', preview=None, result=None)
+
+    @app.post('/admin/import')
+    @admin_required
+    def import_preview():
+        uploaded = request.files.get('file')
+        if not uploaded or not uploaded.filename:
+            raise DomainError('Выберите файл CSV или JSON для загрузки')
+        preview = importer.preview_file(uploaded.filename, uploaded.read())
+        return render_template('import.html', preview=preview, result=None, payload_json=json.dumps(preview['valid'], ensure_ascii=False))
+
+    @app.post('/admin/import/confirm')
+    @admin_required
+    def import_confirm():
+        user = current_user()
+        raw_payload = request.form.get('payload_json', '[]')
+        filename = request.form.get('filename', 'file')
+        try:
+            valid_rows = json.loads(raw_payload)
+        except json.JSONDecodeError:
+            raise DomainError('Некорректные данные подтверждения импорта') from None
+        result = importer.commit_valid(valid_rows)
+        audit.log(
+            'import_movies', 'movies', None,
+            f"Файл: {filename}, импортировано: {len(result['imported'])}, отклонено: {len(result['failed'])}",
+            user_id=user.id,
+        )
+        return render_template('import.html', preview=None, result=result, filename=filename)
+
+    # --- Массовые операции ---
+    @app.post('/admin/movies/bulk-archive')
+    @admin_required
+    def bulk_archive_movies():
+        user = current_user()
+        ids = request.form.getlist('movie_ids')
+        archived = request.form.get('action') != 'restore'
+        res = catalog.bulk_archive_movies(ids, archived=archived)
+        label = 'Массовое архивирование фильмов' if archived else 'Массовое восстановление фильмов'
+        audit.log(
+            'bulk_archive_movies' if archived else 'bulk_restore_movies', 'movies', None,
+            f"Успешно: {len(res['succeeded'])}, ошибок: {len(res['failed'])}",
+            user_id=user.id,
+        )
+        return render_admin(bulk_result={'title': label, 'succeeded': res['succeeded'], 'failed': res['failed']})
+
+    @app.post('/admin/bookings/bulk-cancel')
+    @admin_required
+    def bulk_cancel_bookings():
+        user = current_user()
+        ids = request.form.getlist('booking_ids')
+        res = bookings.bulk_cancel(ids)
+        audit.log(
+            'bulk_cancel_bookings', 'bookings', None,
+            f"Успешно: {len(res['succeeded'])}, ошибок: {len(res['failed'])}",
+            user_id=user.id,
+        )
+        return render_admin(bulk_result={'title': 'Массовая отмена бронирований', 'succeeded': res['succeeded'], 'failed': res['failed']})
+
+    # --- Резервное копирование ---
+    @app.get('/admin/backups')
+    @admin_required
+    def backups_page():
+        return render_template('backups.html', backups=backups.list_backups(), message=None)
+
+    @app.post('/admin/backups/create')
+    @admin_required
+    def backups_create():
+        user = current_user()
+        info = backups.create_backup(prefix='manual')
+        audit.log('create_backup', 'system', None, f"Создана копия {info['filename']}", user_id=user.id)
+        return render_template('backups.html', backups=backups.list_backups(), message=f"Резервная копия создана: {info['filename']}")
+
+    @app.post('/admin/backups/restore')
+    @admin_required
+    def backups_restore():
+        user = current_user()
+        filename = request.form.get('filename', '')
+        res = backups.restore_backup(filename, create_safety_backup=True)
+        audit.log(
+            'restore_backup', 'system', None,
+            f"Восстановлено из {res['restored_from']}, страховочная копия: {res['safety_backup']}",
+            user_id=user.id,
+        )
+        return render_template(
+            'backups.html',
+            backups=backups.list_backups(),
+            message=f"Данные восстановлены из {res['restored_from']}. Перед восстановлением сохранена копия {res['safety_backup']}.",
+        )
+
+    @app.get('/admin/export/bookings.csv')
+    @admin_required
+    def export_bookings_csv():
+        date_from = request.args.get('date_from', '').strip() or None
+        date_to = request.args.get('date_to', '').strip() or None
+        report = analytics.summary(date_from=date_from, date_to=date_to)
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=';')
+        writer.writerow(['ID', 'Сеанс', 'Фильм', 'Тариф', 'Мест', 'Сумма', 'Статус', 'Дата UTC'])
+        for r in report['bookings']:
+            writer.writerow([
+                r['id'], r['screening_id'], r['movie_title'], r['tariff_name'],
+                r['seats_count'], str(r['price_dec']), r['status'], r['created_at'],
+            ])
+        return Response(
+            '\ufeff' + buf.getvalue(),
+            mimetype='text/csv; charset=utf-8',
+            headers={'Content-Disposition': 'attachment; filename=bookings.csv'},
+        )
+
+    @app.get('/admin/export/analytics.csv')
+    @admin_required
+    def export_analytics_csv():
+        date_from = request.args.get('date_from', '').strip() or None
+        date_to = request.args.get('date_to', '').strip() or None
+        report = analytics.summary(date_from=date_from, date_to=date_to)
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=';')
+        writer.writerow(['Показатель', 'Значение'])
+        writer.writerow(['Период с', report['date_from'] or 'все'])
+        writer.writerow(['Период по', report['date_to'] or 'все'])
+        writer.writerow(['Всего броней', report['total_bookings']])
+        writer.writerow(['Активных броней', report['active_bookings']])
+        writer.writerow(['Отменённых броней', report['cancelled_bookings']])
+        writer.writerow(['Продано мест', report['total_seats']])
+        writer.writerow(['Выручка (руб.)', str(report['total_revenue'])])
+        writer.writerow(['Средний чек (руб.)', str(report['avg_order'])])
+        writer.writerow([])
+        writer.writerow(['Фильм', 'Выручка (руб.)'])
+        for item in report['by_movie']:
+            writer.writerow([item['label'], str(item['value'])])
+        return Response(
+            '\ufeff' + buf.getvalue(),
+            mimetype='text/csv; charset=utf-8',
+            headers={'Content-Disposition': 'attachment; filename=analytics.csv'},
         )
 
     @app.post('/admin/<kind>')
+    @admin_required
     def admin_add(kind):
+        user = current_user()
         f = request.form
         if kind == 'movie':
-            catalog.add_movie(
-                f.get('title'),
-                f.get('genre'),
-                f.get('description'),
+            mid = catalog.add_movie(
+                f.get('title'), f.get('genre'), f.get('description'),
                 parse_int(f.get('duration'), 'длительность'),
                 parse_int(f.get('age'), 'возрастной рейтинг'),
             )
+            audit.log('add_movie', 'movies', mid, f.get('title', ''), user_id=user.id)
         elif kind == 'hall':
-            catalog.add_hall(
+            hid = catalog.add_hall(
                 f.get('name'),
                 parse_int(f.get('rows'), 'количество рядов'),
                 parse_int(f.get('seats'), 'количество мест в ряду'),
             )
+            audit.log('add_hall', 'halls', hid, f.get('name', ''), user_id=user.id)
         elif kind == 'tariff':
-            seats.add_tariff(f.get('name'), f.get('multiplier'))
+            tid = seats.add_tariff(f.get('name'), f.get('multiplier'))
+            audit.log('add_tariff', 'tariffs', tid, f.get('name', ''), user_id=user.id)
         elif kind == 'screening':
-            catalog.add_screening(
+            sid = catalog.add_screening(
                 parse_int(f.get('movie_id'), 'ID фильма'),
                 parse_int(f.get('hall_id'), 'ID зала'),
-                f.get('start_time'),
-                f.get('price'),
+                f.get('start_time'), f.get('price'),
             )
+            audit.log('add_screening', 'screenings', sid, f"Фильм #{f.get('movie_id')}, зал #{f.get('hall_id')}", user_id=user.id)
         else:
             raise DomainError('Неизвестный справочник')
         return redirect(url_for('admin'))
 
     @app.post('/admin/movie/<int:movie_id>/edit')
+    @admin_required
     def admin_edit_movie(movie_id):
+        user = current_user()
         f = request.form
         catalog.edit_movie(
-            movie_id,
-            f.get('title'),
-            f.get('genre'),
-            f.get('description'),
+            movie_id, f.get('title'), f.get('genre'), f.get('description'),
             parse_int(f.get('duration'), 'длительность'),
             parse_int(f.get('age'), 'возрастной рейтинг'),
         )
+        audit.log('edit_movie', 'movies', movie_id, f.get('title', ''), user_id=user.id)
         return redirect(url_for('admin'))
 
     @app.post('/admin/movie/<int:movie_id>/archive')
+    @admin_required
     def admin_archive_movie(movie_id):
+        user = current_user()
         archived = request.form.get('archived') == '1'
         catalog.archive_movie(movie_id, archived=archived)
+        audit.log('archive_movie' if archived else 'restore_movie', 'movies', movie_id, '', user_id=user.id)
         return redirect(url_for('admin'))
 
     @app.post('/admin/tariff/<int:tariff_id>/edit')
+    @admin_required
     def admin_edit_tariff(tariff_id):
+        user = current_user()
         f = request.form
         seats.edit_tariff(tariff_id, f.get('name'), f.get('multiplier'))
+        audit.log('edit_tariff', 'tariffs', tariff_id, f.get('name', ''), user_id=user.id)
         return redirect(url_for('admin'))
 
     @app.post('/admin/tariff/<int:tariff_id>/archive')
+    @admin_required
     def admin_archive_tariff(tariff_id):
+        user = current_user()
         archived = request.form.get('archived') == '1'
         seats.archive_tariff(tariff_id, archived=archived)
+        audit.log('archive_tariff' if archived else 'restore_tariff', 'tariffs', tariff_id, '', user_id=user.id)
         return redirect(url_for('admin'))
 
     return app

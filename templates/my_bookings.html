@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Мои бронирования</h1>
+    <p class="muted">История заказов, выбранные места и управление активными бронями.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn-link" href="/">← К афише</a>
+  </div>
+</div>
+
+<section class="panel table-panel">
+  <table class="bookings-table">
+    <thead>
+      <tr>
+        <th>№</th>
+        <th>Сеанс</th>
+        <th>Места</th>
+        <th>Сумма</th>
+        <th>Статус</th>
+        <th>Дата</th>
+        <th class="col-actions">Действие</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in bookings %}
+      <tr>
+        <td><a class="booking-id-link" href="/bookings/{{ b.id }}">№{{ b.id }}</a></td>
+        <td><a class="session-link" href="/screenings/{{ b.screening_id }}">№{{ b.screening_id }}</a></td>
+        <td class="seats-cell">
+          {% for st in seats_map[b.id] %}
+            <span class="seat-tag">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endfor %}
+        </td>
+        <td class="price-cell">{{ b.total_price }} ₽</td>
+        <td>
+          {% if b.is_active() %}
+            <span class="badge-ok">Активна</span>
+          {% else %}
+            <span class="badge-muted">Отменена</span>
+          {% endif %}
+        </td>
+        <td class="muted">{{ b.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+        <td class="col-actions">
+          {% if b.is_active() %}
+          <form method="post" action="/bookings/{{ b.id }}/cancel" class="inline-form">
+            <button class="btn-danger btn-sm" type="submit">Отменить</button>
+          </form>
+          {% else %}
+          <span class="muted">—</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty-cell">У вас пока нет бронирований.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

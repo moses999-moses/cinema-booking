@@ -104,3 +104,12 @@ $env:DATABASE_URL = "postgresql://cinema:$($env:POSTGRES_PASSWORD)@127.0.0.1:543
 1. `KT3: add archiving/deletion and persistence checks for storage layer` (`modules/schema.sql`, `modules/storage.py`, `modules/models.py`, `modules/movies.py`, `modules/seats.py`, `modules/bookings.py`)
 2. `KT4: refactor transaction helpers, error handling and add checkpoint3 tests` (`tests/test_checkpoint3.py`, `tests/test_web.py`, `TEST_REPORT.md`)
 3. `KT5: add edit/archive controls in admin UI and update documentation` (`main.py`, `templates/admin.html`, `README.md`, `CHANGELOG.md`, `docs/`)
+
+## Учётные записи по умолчанию (после `--seed`)
+- `admin` / `admin123` (роль `admin`)
+- `user` / `user123` (роль `user`)
+
+## Новый функционал (Контрольная точка 4)
+- **Импорт фильмов (`/admin/import`)**: загрузка файлов CSV (UTF-8, разделитель `;` или `,`) и JSON, проверка формата и обязательных полей (`title`, `genre`, `description`, `duration_min`, `age_rating`), проверка типов и бизнес-правил, обнаружение дубликатов (внутри файла и в БД), предпросмотр, подтверждение импорта и отчёт об ошибках по строкам. Примеры файлов находятся в папке `samples/`.
+- **Массовые операции (`/admin`)**: массовое архивирование и восстановление фильмов, массовая отмена бронирований с выбором записей, счётчиком выбранных объектов, подтверждением операции, проверкой прав и записью в `audit_logs`.
+- **Резервное копирование (`/admin/backups`)**: ручное создание резервной копии в `instance/backups/`, сохранение даты и времени, проверка целостности (SHA-256 и структура таблиц), восстановление из выбранной копии с подтверждением и автоматическим созданием страховочной копии `pre_restore_*.json`.

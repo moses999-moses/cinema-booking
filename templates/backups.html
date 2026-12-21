@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Резервное копирование</h1>
+    <p class="muted">Создание, проверка целостности (SHA-256) и восстановление данных. Перед восстановлением автоматически создаётся страховочная копия.</p>
+  </div>
+  <a class="btn-link" href="/admin">← В панель администратора</a>
+</div>
+
+{% if message %}
+<div class="notice-ok">{{ message }}</div>
+{% endif %}
+
+<section class="panel">
+  <form method="post" action="/admin/backups/create">
+    <button type="submit">Создать резервную копию сейчас</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Доступные резервные копии</h2>
+  <table>
+    <thead>
+      <tr><th>Файл</th><th>Дата UTC</th><th>Размер</th><th>Целостность</th><th>Записей</th><th>Действие</th></tr>
+    </thead>
+    <tbody>
+      {% for b in backups %}
+      <tr>
+        <td><code>{{ b.filename }}</code></td>
+        <td>{{ b.created_at[:19].replace('T', ' ') if b.created_at != '—' else '—' }}</td>
+        <td>{{ b.size_bytes }} Б</td>
+        <td>{% if b.valid %}<span class="badge-ok">ОК</span>{% else %}<span class="badge-err">{{ b.error }}</span>{% endif %}</td>
+        <td>
+          {% if b.valid %}
+            Фильмы: {{ b.counts.movies }}, Сеансы: {{ b.counts.screenings }}, Брони: {{ b.counts.bookings }}
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if b.valid %}
+          <form method="post" action="/admin/backups/restore" onsubmit="return confirm('Восстановить базу из {{ b.filename }}? Текущее состояние будет сохранено в страховочную копию.');">
+            <input type="hidden" name="filename" value="{{ b.filename }}">
+            <button type="submit" class="btn-sm">Восстановить</button>
+          </form>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Резервные копии пока не созданы.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

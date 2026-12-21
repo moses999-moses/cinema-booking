@@ -4,6 +4,11 @@
 <h1>{{ movie.title }}</h1>
 <p class="session-meta">{{ session.start_time.strftime('%d.%m.%Y %H:%M') }} UTC · Занято {{ occupancy.booked }} из {{ occupancy.capacity }} мест</p>
 
+{% if block_reason %}
+<div class="alert-box">{{ block_reason }}</div>
+{% endif %}
+
+{% if can_book %}
 <form class="filters" method="get">
   <label>Соседние места
     <input name="count" type="number" min="1" placeholder="Например, 3" required value="{{ request.args.get('count','') }}">
@@ -15,6 +20,7 @@
 <p class="status-note">
   {% if groups %}Найдено вариантов: {{ groups|length }}. Первый вариант выбран автоматически.{% else %}Подходящих блоков соседних мест не найдено.{% endif %}
 </p>
+{% endif %}
 {% endif %}
 
 <form action="/screenings/{{ session.id }}/book" method="post">
@@ -32,8 +38,8 @@
           {% for seat in row.list %}
           <label class="seat {{ seat.status }}" title="Ряд {{ seat.row_num }}, место {{ seat.seat_num }} — {{ seat.status }}">
             <input type="checkbox" name="seat_ids" value="{{ seat.id }}"
-              {% if seat.status!='free' %}disabled{% endif %}
-              {% if seat.id in chosen %}checked{% endif %}>
+              {% if seat.status!='free' or not can_book %}disabled{% endif %}
+              {% if seat.id in chosen and can_book %}checked{% endif %}>
             <span>{{ seat.seat_num }}</span>
           </label>
           {% endfor %}
@@ -51,6 +57,7 @@
     </div>
   </section>
 
+  {% if can_book %}
   <div class="checkout-bar">
     <div class="checkout-controls">
       <label>Тариф
@@ -62,10 +69,16 @@
       </label>
       <p class="total-box">Предварительная сумма: <strong id="total">0.00</strong> ₽</p>
     </div>
-    <button type="submit">Подтвердить бронь</button>
+    {% if current_user %}
+      <button type="submit">Подтвердить бронь</button>
+    {% else %}
+      <a class="btn-link" href="/login?next=/screenings/{{ session.id }}">Войти для бронирования</a>
+    {% endif %}
   </div>
+  {% endif %}
 </form>
 
+{% if can_book %}
 <script>
 const boxes = [...document.querySelectorAll('input[name=seat_ids]')];
 const tariff = document.getElementById('tariff');
@@ -78,4 +91,5 @@ boxes.forEach(b => b.addEventListener('change', price));
 tariff.addEventListener('change', price);
 price();
 </script>
+{% endif %}
 {% endblock %}

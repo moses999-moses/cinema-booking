@@ -1,1 +1,13 @@
-{% extends 'base.html' %}{% block content %}<h1>Операция не выполнена</h1><p>{{ message }}</p><a href="/">Вернуться к афише</a>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="error-wrap">
+  <article class="error-card">
+    <div class="error-badge">Ошибка</div>
+    <h1>Операция не выполнена</h1>
+    <p class="error-message">{{ message }}</p>
+    <div class="error-actions">
+      <a class="btn-link" href="/">← Вернуться к афише</a>
+    </div>
+  </article>
+</div>
+{% endblock %}
