@@ -29,12 +29,15 @@
 
 <div class="cards">
   {% for m in movies %}
-  <article>
+  {% set movie_sessions = [] %}
+  {% for s in sessions if s.movie_id == m.id %}{% set _ = movie_sessions.append(s) %}{% endfor %}
+  <article class="movie-card{% if movie_sessions %} is-clickable{% endif %}"
+    {% if movie_sessions %}data-href="/screenings/{{ movie_sessions[0].id }}" tabindex="0" role="link"{% endif %}>
     <div class="meta">{{ m.genre }} · {{ m.age_rating }}+ · {{ m.duration_min }} мин.</div>
     <h2>{{ m.title }}</h2>
     <p>{{ m.description }}</p>
     <div class="showtimes">
-      {% for s in sessions if s.movie_id == m.id %}
+      {% for s in movie_sessions %}
         {% set occ = occupancy[s.id] %}
         <a class="showtime-chip" href="/screenings/{{ s.id }}">
           <span>{{ s.start_time.strftime('%d.%m %H:%M') }} UTC</span>
@@ -51,4 +54,18 @@
   <div class="panel">Фильмы не найдены.</div>
   {% endfor %}
 </div>
+<script>
+  document.querySelectorAll('.movie-card.is-clickable').forEach(function (card) {
+    card.addEventListener('click', function (e) {
+      if (e.target.closest('a, button')) return;
+      window.location.href = card.dataset.href;
+    });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        window.location.href = card.dataset.href;
+      }
+    });
+  });
+</script>
 {% endblock %}

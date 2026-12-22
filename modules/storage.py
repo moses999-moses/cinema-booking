@@ -13,7 +13,14 @@ class Storage:
         self.url = url or os.getenv('DATABASE_URL') or default_sqlite
         self.postgres = self.url.startswith(('postgresql://', 'postgres://'))
         if not self.postgres:
-            Path(self.url).parent.mkdir(parents=True, exist_ok=True)
+            db_file = self.url
+            if db_file.startswith('sqlite:///'):
+                db_file = db_file[len('sqlite:///'):]
+            elif db_file.startswith('sqlite://'):
+                db_file = db_file[len('sqlite://'):]
+            self.url = db_file
+            if db_file and db_file != ':memory:':
+                Path(db_file).parent.mkdir(parents=True, exist_ok=True)
 
     @contextmanager
     def transaction(self, write=False):

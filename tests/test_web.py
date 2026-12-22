@@ -12,6 +12,18 @@ def test_web_flow(setup_cinema):
     assert client.get('/').status_code == 200
     assert client.get(f'/screenings/{sid}?count=3').status_code == 200
 
+    # Регистрируем/логиним пользователя, так как бронирование и админка требуют авторизацию
+    client.post(
+        '/register',
+        data={'username': 'tester', 'password': 'password123'},
+        follow_redirects=True,
+    )
+    client.post(
+        '/login',
+        data={'username': 'tester', 'password': 'password123'},
+        follow_redirects=True,
+    )
+
     ids = [str(x.id) for x in s.find_adjacent(sid, 3)[0]]
     result = client.post(
         f'/screenings/{sid}/book',
@@ -21,18 +33,8 @@ def test_web_flow(setup_cinema):
     assert result.status_code == 200 and '900.00'.encode() in result.data
 
     assert client.post('/bookings/1/cancel', follow_redirects=True).status_code == 200
-    assert client.get('/admin').status_code == 200
     assert client.get('/screenings/999999').status_code == 404
     assert client.get('/bookings?id=abc').status_code == 400
 
-    # Проверка редактирования и архивирования в админ-панели
-    assert client.post(
-        '/admin/tariff/1/edit',
-        data={'name': 'Студент+', 'multiplier': '0.700'},
-        follow_redirects=True,
-    ).status_code == 200
-    assert client.post(
-        '/admin/movie/1/archive',
-        data={'archived': '1'},
-        follow_redirects=True,
-    ).status_code == 200
+    # Обычный пользователь не должен иметь доступ к админ-панели
+    assert client.get('/admin').status_code in (401, 403)

@@ -86,6 +86,10 @@ class Bookings:
             booking = tx.require('bookings', Booking, booking_id, lock=True)
             if not booking.is_active():
                 raise Conflict('Бронирование уже отменено')
+            screening = tx.require('screenings', Screening, booking.screening_id)
+            now_dt = datetime.now(timezone.utc)
+            if screening.start_time.astimezone(timezone.utc) <= now_dt:
+                raise Conflict('Нельзя отменить бронирование после начала сеанса')
             tx.all('SELECT id FROM screening_seats WHERE booking_id=? ORDER BY id' + tx.lock, (booking_id,))
             tx.execute("UPDATE screening_seats SET status='free', booking_id=NULL WHERE booking_id=?", (booking_id,))
             tx.execute("UPDATE bookings SET status='cancelled' WHERE id=?", (booking_id,))

@@ -125,10 +125,71 @@ class BackupManager:
             'data': data,
         }
 
+    def _validate_structure_and_relations(self, data):
+        required_cols = {
+            'users': {'id', 'username', 'password_hash', 'role'},
+            'movies': {'id', 'title', 'genre', 'description', 'duration_min', 'age_rating'},
+            'halls': {'id', 'name', 'rows_count', 'seats_per_row'},
+            'screenings': {'id', 'movie_id', 'hall_id', 'start_time', 'base_price'},
+            'tariffs': {'id', 'name', 'multiplier'},
+            'bookings': {'id', 'screening_id', 'tariff_id', 'total_price', 'status', 'created_at'},
+            'screening_seats': {'id', 'screening_id', 'row_num', 'seat_num', 'status'},
+            'booking_seats': {'booking_id', 'seat_id', 'row_num', 'seat_num'},
+            'audit_logs': {'id', 'action', 'entity_type'},
+        }
+        ids_by_table = {}
+        for table, req in required_cols.items():
+            rows = data.get(table, [])
+            if not isinstance(rows, list):
+                raise DomainError(f'Таблица {table} должна быть списком записей')
+            seen_ids = set()
+            for idx, row in enumerate(rows, start=1):
+                if not isinstance(row, dict):
+                    raise DomainError(f'Запись #{idx} в таблице {table} должна быть объектом')
+                missing = req - set(row.keys())
+                if missing:
+                    raise DomainError(f'В таблице {table} (запись #{idx}) отсутствуют поля: {", ".join(sorted(missing))}')
+                if 'id' in req:
+                    rid = row['id']
+                    if not isinstance(rid, int) or isinstance(rid, bool) or rid <= 0:
+                        raise DomainError(f'Некорректный ID в таблице {table} (запись #{idx})')
+                    if rid in seen_ids:
+                        raise DomainError(f'Дублирующийся ID {rid} в таблице {table}')
+                    seen_ids.add(rid)
+            ids_by_table[table] = seen_ids
+
+        # Foreign key checks
+        for row in data['screenings']:
+            if row['movie_id'] not in ids_by_table['movies']:
+                raise DomainError(f"Нарушение связи: сеанс #{row['id']} ссылается на несуществующий фильм #{row['movie_id']}")
+            if row['hall_id'] not in ids_by_table['halls']:
+                raise DomainError(f"Нарушение связи: сеанс #{row['id']} ссылается на несуществующий зал #{row['hall_id']}")
+
+        for row in data['bookings']:
+            if row['screening_id'] not in ids_by_table['screenings']:
+                raise DomainError(f"Нарушение связи: бронь #{row['id']} ссылается на несуществующий сеанс #{row['screening_id']}")
+            if row['tariff_id'] not in ids_by_table['tariffs']:
+                raise DomainError(f"Нарушение связи: бронь #{row['id']} ссылается на несуществующий тариф #{row['tariff_id']}")
+            if row.get('user_id') is not None and row['user_id'] not in ids_by_table['users']:
+                raise DomainError(f"Нарушение связи: бронь #{row['id']} ссылается на несуществующего пользователя #{row['user_id']}")
+
+        for row in data['screening_seats']:
+            if row['screening_id'] not in ids_by_table['screenings']:
+                raise DomainError(f"Нарушение связи: место #{row['id']} ссылается на несуществующий сеанс #{row['screening_id']}")
+            if row.get('booking_id') is not None and row['booking_id'] not in ids_by_table['bookings']:
+                raise DomainError(f"Нарушение связи: место #{row['id']} ссылается на несуществующую бронь #{row['booking_id']}")
+
+        for row in data['booking_seats']:
+            if row['booking_id'] not in ids_by_table['bookings']:
+                raise DomainError(f"Нарушение связи: booking_seats ссылается на несуществующую бронь #{row['booking_id']}")
+            if row['seat_id'] not in ids_by_table['screening_seats']:
+                raise DomainError(f"Нарушение связи: booking_seats ссылается на несуществующее место #{row['seat_id']}")
+
     def restore_backup(self, filename, create_safety_backup=True):
         verified = self.verify_backup(filename)
-        safety = self.create_backup(prefix='pre_restore') if create_safety_backup else None
         data = verified['data']
+        self._validate_structure_and_relations(data)
+        safety = self.create_backup(prefix='pre_restore') if create_safety_backup else None
 
         with self.db.transaction(write=True) as tx:
             for table in reversed(BACKUP_TABLES):

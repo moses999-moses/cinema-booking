@@ -100,7 +100,7 @@ class Checkpoint4Tests(unittest.TestCase):
 
     # 7. Массовая операция с недопустимыми данными (фильм с активной бронью + несуществующий ID)
     def test_07_bulk_archive_movies_with_errors(self):
-        seat = self.seats.get_grid(self.s1)[0][0]
+        seat = self.seats.get_grid(self.s1)[0]
         self.bookings.create(self.s1, [seat.id], self.t1, user_id=self.user.id)
         res = self.catalog.bulk_archive_movies([self.m1, self.m2, 99999], archived=True)
         self.assertEqual(len(res['succeeded']), 1)
@@ -109,8 +109,8 @@ class Checkpoint4Tests(unittest.TestCase):
     # 8. Успешная массовая отмена бронирований
     def test_08_bulk_cancel_bookings(self):
         grid = self.seats.get_grid(self.s1)
-        b1 = self.bookings.create(self.s1, [grid[0][0].id], self.t1, user_id=self.user.id)
-        b2 = self.bookings.create(self.s1, [grid[0][1].id], self.t1, user_id=self.user.id)
+        b1 = self.bookings.create(self.s1, [grid[0].id], self.t1, user_id=self.user.id)
+        b2 = self.bookings.create(self.s1, [grid[1].id], self.t1, user_id=self.user.id)
         res = self.bookings.bulk_cancel([b1.id, b2.id])
         self.assertEqual(len(res['succeeded']), 2)
         self.assertFalse(self.bookings.get(b1.id).is_active())

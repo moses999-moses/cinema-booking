@@ -1,23 +1,54 @@
 {% extends 'base.html' %}
 {% block content %}
-<h1>Бронирование №{{ booking.id }}</h1>
-<article>
-  <p>Сеанс №{{ booking.screening_id }}</p>
-  <p>Статус: <strong>{{ 'Активна' if booking.is_active() else 'Отменена' }}</strong></p>
-  <p>Выбранные места (история заказа сохраняется):
-    {% if seat_history %}
-      {% for st in seat_history %}
-        <span class="seat-pill">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
-      {% endfor %}
-    {% else %}
-      —
+<div class="booking-detail-wrap">
+  <article class="booking-detail-card">
+    <div class="booking-detail-head">
+      <span class="booking-id-link">Бронирование №{{ booking.id }}</span>
+      {% if booking.is_active() %}
+        <span class="badge-ok">Активна</span>
+      {% else %}
+        <span class="badge-muted">Отменена</span>
+      {% endif %}
+    </div>
+
+    <h1>{{ movie.title if movie else 'Сеанс №' ~ booking.screening_id }}</h1>
+    <p class="muted">
+      Сеанс №{{ booking.screening_id }}
+      {% if screening %} · {{ screening.start_time.strftime('%d.%m.%Y %H:%M') }} UTC{% endif %}
+    </p>
+
+    <div class="booking-detail-rows">
+      <div class="booking-detail-row">
+        <span>Места (история заказа сохраняется)</span>
+        <div class="seats-cell">
+          {% if seat_history %}
+            {% for st in seat_history %}
+              <span class="seat-tag seat-tag-wide">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
+            {% endfor %}
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="booking-detail-row">
+        <span>Дата оформления</span>
+        <strong>{{ booking.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</strong>
+      </div>
+      <div class="booking-detail-row">
+        <span>Итоговая сумма</span>
+        <strong class="booking-total">{{ booking.total_price }} ₽</strong>
+      </div>
+    </div>
+
+    {% if booking.is_active() %}
+    <form method="post" action="/bookings/{{ booking.id }}/cancel" class="booking-cancel-form">
+      <button class="btn-danger" type="submit">Отменить бронь</button>
+    </form>
     {% endif %}
-  </p>
-  <h2>{{ booking.total_price }} ₽</h2>
-  {% if booking.is_active() %}
-  <form method="post" action="/bookings/{{ booking.id }}/cancel">
-    <button>Отменить бронь</button>
-  </form>
-  {% endif %}
-</article>
+
+    <div class="booking-detail-footer">
+      <a class="btn-link" href="/">← Вернуться к афише</a>
+    </div>
+  </article>
+</div>
 {% endblock %}

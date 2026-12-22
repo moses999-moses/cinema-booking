@@ -25,12 +25,21 @@
     </thead>
     <tbody>
       {% for b in bookings %}
+      {% set m = movies_map[b.screening_id] if movies_map and b.screening_id in movies_map else None %}
+      {% set s = screenings_map[b.screening_id] if screenings_map and b.screening_id in screenings_map else None %}
       <tr>
         <td><a class="booking-id-link" href="/bookings/{{ b.id }}">№{{ b.id }}</a></td>
-        <td><a class="session-link" href="/screenings/{{ b.screening_id }}">№{{ b.screening_id }}</a></td>
+        <td class="session-cell">
+          <a class="session-link" href="/screenings/{{ b.screening_id }}">
+            <span class="session-movie">{{ m.title if m else 'Сеанс №' ~ b.screening_id }}</span>
+            {% if s %}
+              <span class="session-sub">Сеанс №{{ b.screening_id }} · {{ s.start_time.strftime('%d.%m %H:%M') }} UTC</span>
+            {% endif %}
+          </a>
+        </td>
         <td class="seats-cell">
           {% for st in seats_map[b.id] %}
-            <span class="seat-tag">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
+            <span class="seat-tag seat-tag-wide">Ряд {{ st.row_num }}, место {{ st.seat_num }}</span>
           {% else %}
             <span class="muted">—</span>
           {% endfor %}

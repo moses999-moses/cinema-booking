@@ -1212,3 +1212,235 @@ select {
 .cal-foot {
   min-width: 100%;
 }
+
+/* v15 UI polish: 3-column poster grid, clickable cards, account popover, booking detail */
+.cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  align-items: stretch;
+}
+@media (max-width: 1120px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 720px) {
+  .cards {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.movie-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.movie-card.is-clickable {
+  cursor: pointer;
+}
+.movie-card.is-clickable:hover {
+  transform: translateY(-3px);
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+}
+.movie-card .showtimes {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.session-cell .session-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.session-movie {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.session-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.seat-tag-wide {
+  padding: 6px 12px;
+  font-size: 13.5px;
+  border-radius: 9px;
+}
+
+.booking-detail-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
+}
+.booking-detail-card {
+  width: 100%;
+  max-width: 620px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 30px 34px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.booking-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.booking-detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.booking-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.booking-detail-row > span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.booking-total {
+  font-size: 22px;
+  color: var(--text);
+}
+.booking-cancel-form {
+  margin: 4px 0 0;
+}
+.booking-cancel-form button {
+  width: 100%;
+  padding: 12px 18px;
+}
+.booking-detail-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+
+.account-menu {
+  position: relative;
+  display: inline-block;
+}
+.account-trigger {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: lowercase;
+}
+.account-trigger:hover,
+.account-menu.open .account-trigger {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+.account-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 230px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
+  z-index: 120;
+}
+.account-menu.open .account-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.account-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.account-row small {
+  color: var(--muted);
+}
+.account-logout-form {
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.account-logout-form button {
+  width: 100%;
+}
+
+.seatrow {
+  justify-content: center;
+}
+
+/* v20 fixes: aligned table row dividers & plain-text showtimes inside movie cards */
+.bookings-table td.seats-cell {
+  display: table-cell !important;
+  vertical-align: middle;
+}
+.bookings-table td.seats-cell .seat-tag {
+  display: inline-flex;
+  margin: 2px 6px 2px 0;
+  vertical-align: middle;
+}
+.bookings-table tr {
+  border-bottom: 1px solid var(--border);
+}
+.bookings-table td {
+  border-bottom: none;
+}
+.bookings-table tr:last-child {
+  border-bottom: none;
+}
+
+.movie-card .showtimes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+}
+.movie-card .showtime-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 !important;
+  margin: 0;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  width: fit-content;
+}
+.movie-card .showtime-chip:hover {
+  background: transparent !important;
+  border: none !important;
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+.movie-card .showtime-occ {
+  color: var(--muted);
+  font-weight: 500;
+}

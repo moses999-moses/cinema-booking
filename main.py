@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+import uuid
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -35,6 +36,7 @@ def create_app(db=None, backup_dir=None):
     analytics = Analytics(db)
     importer = MovieImporter(db, catalog)
     backups = BackupManager(db, backup_dir=backup_dir)
+    import_batches = {}
 
     def current_user():
         uid = flask_session.get('user_id')
@@ -195,7 +197,20 @@ def create_app(db=None, backup_dir=None):
         user = current_user()
         items = bookings.list_by_user(user.id)
         seats_map = {b.id: bookings.get_seats(b.id) for b in items}
-        return render_template('my_bookings.html', bookings=items, seats_map=seats_map)
+        screenings_map = {}
+        movies_map = {}
+        for b in items:
+            if b.screening_id not in screenings_map:
+                s = catalog.get_screening(b.screening_id)
+                screenings_map[b.screening_id] = s
+                movies_map[b.screening_id] = catalog.get_movie(s.movie_id)
+        return render_template(
+            'my_bookings.html',
+            bookings=items,
+            seats_map=seats_map,
+            screenings_map=screenings_map,
+            movies_map=movies_map,
+        )
 
     @app.get('/bookings/<int:bid>')
     @login_required
@@ -204,7 +219,15 @@ def create_app(db=None, backup_dir=None):
         item = bookings.get(bid)
         if not user.is_admin() and item.user_id != user.id:
             raise Forbidden('Вы можете просматривать только свои бронирования')
-        return render_template('booking.html', booking=item, seat_history=bookings.get_seats(bid))
+        s = catalog.get_screening(item.screening_id)
+        m = catalog.get_movie(s.movie_id)
+        return render_template(
+            'booking.html',
+            booking=item,
+            seat_history=bookings.get_seats(bid),
+            screening=s,
+            movie=m,
+        )
 
     @app.post('/bookings/<int:bid>/cancel')
     @login_required
@@ -260,22 +283,30 @@ def create_app(db=None, backup_dir=None):
         if not uploaded or not uploaded.filename:
             raise DomainError('Выберите файл CSV или JSON для загрузки')
         preview = importer.preview_file(uploaded.filename, uploaded.read())
-        return render_template('import.html', preview=preview, result=None, payload_json=json.dumps(preview['valid'], ensure_ascii=False))
+        token = uuid.uuid4().hex
+        import_batches[token] = {
+            'user_id': current_user().id,
+            'filename': uploaded.filename,
+            'valid_rows': preview['valid'],
+        }
+        flask_session['import_token'] = token
+        return render_template('import.html', preview=preview, result=None, import_token=token)
 
     @app.post('/admin/import/confirm')
     @admin_required
     def import_confirm():
         user = current_user()
-        raw_payload = request.form.get('payload_json', '[]')
-        filename = request.form.get('filename', 'file')
-        try:
-            valid_rows = json.loads(raw_payload)
-        except json.JSONDecodeError:
-            raise DomainError('Некорректные данные подтверждения импорта') from None
-        result = importer.commit_valid(valid_rows)
+        token = request.form.get('import_token') or flask_session.get('import_token')
+        batch = import_batches.pop(token, None) if token else None
+        flask_session.pop('import_token', None)
+        if not batch or batch.get('user_id') != user.id:
+            raise DomainError('Сессия предварительной проверки импорта не найдена или истекла. Загрузите файл заново.')
+        filename = batch['filename']
+        result = importer.commit_valid(batch['valid_rows'])
+        ok_titles = ', '.join(x['title'] for x in result['imported'][:5]) or 'нет'
         audit.log(
             'import_movies', 'movies', None,
-            f"Файл: {filename}, импортировано: {len(result['imported'])}, отклонено: {len(result['failed'])}",
+            f"Файл: {filename}, импортировано: {len(result['imported'])} ({ok_titles}), отклонено: {len(result['failed'])}",
             user_id=user.id,
         )
         return render_template('import.html', preview=None, result=result, filename=filename)
@@ -289,9 +320,11 @@ def create_app(db=None, backup_dir=None):
         archived = request.form.get('action') != 'restore'
         res = catalog.bulk_archive_movies(ids, archived=archived)
         label = 'Массовое архивирование фильмов' if archived else 'Массовое восстановление фильмов'
+        ok_ids = ', '.join(str(x.get('id', x)) for x in res['succeeded']) or '—'
+        err_ids = ', '.join(f"{x.get('id')}: {x.get('reason')}" for x in res['failed']) or '—'
         audit.log(
             'bulk_archive_movies' if archived else 'bulk_restore_movies', 'movies', None,
-            f"Успешно: {len(res['succeeded'])}, ошибок: {len(res['failed'])}",
+            f"Успешно ({len(res['succeeded'])}): [{ok_ids}]; ошибки ({len(res['failed'])}): [{err_ids}]",
             user_id=user.id,
         )
         return render_admin(bulk_result={'title': label, 'succeeded': res['succeeded'], 'failed': res['failed']})
@@ -302,9 +335,11 @@ def create_app(db=None, backup_dir=None):
         user = current_user()
         ids = request.form.getlist('booking_ids')
         res = bookings.bulk_cancel(ids)
+        ok_ids = ', '.join(f"#{x.get('id')}" for x in res['succeeded']) or '—'
+        err_ids = ', '.join(f"#{x.get('id')}: {x.get('reason')}" for x in res['failed']) or '—'
         audit.log(
             'bulk_cancel_bookings', 'bookings', None,
-            f"Успешно: {len(res['succeeded'])}, ошибок: {len(res['failed'])}",
+            f"Успешно ({len(res['succeeded'])}): [{ok_ids}]; ошибки ({len(res['failed'])}): [{err_ids}]",
             user_id=user.id,
         )
         return render_admin(bulk_result={'title': 'Массовая отмена бронирований', 'succeeded': res['succeeded'], 'failed': res['failed']})

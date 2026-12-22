@@ -138,18 +138,22 @@ class MovieImporter:
         return result
 
     def commit_valid(self, valid_rows):
+        if not isinstance(valid_rows, list):
+            raise DomainError('Некорректный список записей для импорта')
+        parsed_rows = []
+        for idx, item in enumerate(valid_rows, start=1):
+            if not isinstance(item, dict):
+                parsed_rows.append((idx, {'__invalid_type__': True}))
+            else:
+                row_num = item.get('row', idx)
+                parsed_rows.append((row_num, item))
+
+        checked = self.validate_rows(parsed_rows)
         imported = []
-        failed = []
-        for item in valid_rows:
+        failed = list(checked['errors'])
+
+        for item in checked['valid']:
             try:
-                # Re-check duplicate against DB right before insert
-                existing = {
-                    m.title.strip().casefold()
-                    for m in self.catalog.list_movies(include_archived=True)
-                }
-                if item['title'].strip().casefold() in existing:
-                    failed.append({'row': item.get('row', 0), 'title': item['title'], 'reason': 'Дубликат: фильм уже есть в базе'})
-                    continue
                 mid = self.catalog.add_movie(
                     item['title'],
                     item['genre'],
@@ -157,7 +161,7 @@ class MovieImporter:
                     int(item['duration_min']),
                     int(item['age_rating']),
                 )
-                imported.append({'id': mid, 'title': item['title']})
+                imported.append({'id': mid, 'title': item['title'], 'row': item['row']})
             except DomainError as exc:
                 failed.append({'row': item.get('row', 0), 'title': item.get('title', ''), 'reason': str(exc)})
         return {'imported': imported, 'failed': failed}
