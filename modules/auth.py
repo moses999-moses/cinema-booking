@@ -48,3 +48,52 @@ class Auth:
     def list_users(self):
         with self.db.transaction() as tx:
             return [User(**row) for row in tx.all('SELECT * FROM users ORDER BY id')]
+
+    def update_profile(self, user_id, username=None, current_password='', new_password=''):
+        clean_username = text(username, 'Имя пользователя', 100)
+        if len(clean_username) < 3:
+            raise DomainError('Имя пользователя должно содержать минимум 3 символа')
+
+        with self.db.transaction(write=True) as tx:
+            row = tx.one('SELECT * FROM users WHERE id=?', (user_id,))
+            if row is None:
+                raise DomainError('Пользователь не найден')
+
+            dup = tx.one(
+                'SELECT id FROM users WHERE username=? AND id<>?',
+                (clean_username, user_id),
+            )
+            if dup is not None:
+                raise Conflict('Пользователь с таким именем уже существует')
+
+            if new_password:
+                if not current_password or not check_password_hash(row['password_hash'], current_password):
+                    raise DomainError('Неверный текущий пароль')
+                if not isinstance(new_password, str) or len(new_password) < 4:
+                    raise DomainError('Новый пароль должен содержать минимум 4 символа')
+                new_hash = generate_password_hash(new_password)
+                tx.execute(
+                    'UPDATE users SET username=?, password_hash=? WHERE id=?',
+                    (clean_username, new_hash, user_id),
+                )
+            else:
+                tx.execute(
+                    'UPDATE users SET username=? WHERE id=?',
+                    (clean_username, user_id),
+                )
+
+            return tx.require('users', User, user_id)
+
+    def set_role(self, user_id, role, actor_id=None):
+        try:
+            clean_role = UserRole(role)
+        except ValueError:
+            raise DomainError('Неизвестная роль пользователя') from None
+
+        if actor_id is not None and int(user_id) == int(actor_id) and clean_role != UserRole.ADMIN:
+            raise DomainError('Нельзя снять роль администратора с самого себя')
+
+        with self.db.transaction(write=True) as tx:
+            tx.require('users', User, user_id)
+            tx.execute('UPDATE users SET role=? WHERE id=?', (clean_role.value, user_id))
+            return tx.require('users', User, user_id)

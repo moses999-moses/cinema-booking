@@ -88,6 +88,8 @@ class BookingStatus(StrEnum):
 
 class UserRole(StrEnum):
     USER = 'user'
+    CASHIER = 'cashier'
+    VIEWER = 'viewer'
     ADMIN = 'admin'
 
 
@@ -114,6 +116,18 @@ class User:
 
     def is_admin(self) -> bool:
         return self.role == UserRole.ADMIN
+
+    def is_cashier(self) -> bool:
+        return self.role == UserRole.CASHIER
+
+    def is_viewer(self) -> bool:
+        return self.role == UserRole.VIEWER
+
+    def can_manage_bookings(self) -> bool:
+        return self.role in (UserRole.ADMIN, UserRole.CASHIER)
+
+    def can_view_analytics(self) -> bool:
+        return self.role in (UserRole.ADMIN, UserRole.VIEWER)
 
 
 @dataclass(frozen=True)

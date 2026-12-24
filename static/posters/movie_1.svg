@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" width="320" height="240">
+  <defs>
+    <linearGradient id="bg_1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="shade_1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(0,0,0,0)"/>
+      <stop offset="65%" stop-color="rgba(0,0,0,0.35)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0.78)"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="240" fill="url(#bg_1)"/>
+  <circle cx="215" cy="95" r="46" fill="#60a5fa" opacity="0.22"/><circle cx="215" cy="95" r="28" fill="none" stroke="#93c5fd" stroke-width="2"/><ellipse cx="215" cy="95" rx="64" ry="16" fill="none" stroke="#bfdbfe" stroke-width="2" transform="rotate(-18 215 95)"/><circle cx="65" cy="60" r="2" fill="#fff"/><circle cx="110" cy="130" r="1.5" fill="#fff"/><circle cx="160" cy="48" r="2.2" fill="#e0f2fe"/><circle cx="265" cy="160" r="1.8" fill="#fff"/>
+  <rect width="320" height="240" fill="url(#shade_1)"/>
+  <rect x="16" y="16" width="46" height="24" rx="12" fill="rgba(15,23,42,0.55)" stroke="#60a5fa" stroke-width="1"/>
+  <text x="39" y="32" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">12+</text>
+  <text x="18" y="196" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.6" fill="#60a5fa">ФАНТАСТИКА</text>
+</svg>

@@ -106,8 +106,10 @@ $env:DATABASE_URL = "postgresql://cinema:$($env:POSTGRES_PASSWORD)@127.0.0.1:543
 3. `KT5: add edit/archive controls in admin UI and update documentation` (`main.py`, `templates/admin.html`, `README.md`, `CHANGELOG.md`, `docs/`)
 
 ## Учётные записи по умолчанию (после `--seed`)
-- `admin` / `admin123` (роль `admin`)
-- `user` / `user123` (роль `user`)
+- `admin` / `admin123` (роль `admin`) — полный доступ к панели администратора, каталогу, ролям и аналитике
+- `cashier` / `cashier123` (роль `cashier`) — оформление и отмена любых бронирований на кассе
+- `viewer` / `viewer123` (роль `viewer`) — только просмотр афиши и аналитики (без создания/отмены броней)
+- `user` / `user123` (роль `user`) — стандартный пользователь (свои бронирования)
 
 ## Новый функционал (Контрольная точка 4)
 - **Импорт фильмов (`/admin/import`)**: загрузка файлов CSV (UTF-8, разделитель `;` или `,`) и JSON, проверка формата и обязательных полей (`title`, `genre`, `description`, `duration_min`, `age_rating`), проверка типов и бизнес-правил, обнаружение дубликатов (внутри файла и в БД), предпросмотр, подтверждение импорта и отчёт об ошибках по строкам. Примеры файлов находятся в папке `samples/`.
