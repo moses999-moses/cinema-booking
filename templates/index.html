@@ -33,6 +33,9 @@
   {% for s in sessions if s.movie_id == m.id %}{% set _ = movie_sessions.append(s) %}{% endfor %}
   <article class="movie-card{% if movie_sessions %} is-clickable{% endif %}"
     {% if movie_sessions %}data-href="/screenings/{{ movie_sessions[0].id }}" tabindex="0" role="link"{% endif %}>
+    <div class="movie-poster">
+      <img src="/static/posters/movie_{{ m.id }}.svg" alt="Постер: {{ m.title }}" loading="lazy" onerror="this.onerror=null;this.src='/static/posters/default.svg';">
+    </div>
     <div class="meta">{{ m.genre }} · {{ m.age_rating }}+ · {{ m.duration_min }} мин.</div>
     <h2>{{ m.title }}</h2>
     <p>{{ m.description }}</p>
@@ -40,7 +43,7 @@
       {% for s in movie_sessions %}
         {% set occ = occupancy[s.id] %}
         <a class="showtime-chip" href="/screenings/{{ s.id }}">
-          <span>{{ s.start_time.strftime('%d.%m %H:%M') }} UTC</span>
+          <span>{{ s.start_time.strftime('%d.%m %H:%M') }}</span>
           <span>· {{ halls[s.hall_id].name if s.hall_id in halls else 'Зал' }}</span>
           <span>· {{ s.base_price }} ₽</span>
           <span class="showtime-occ">{{ occ.percent }}%</span>

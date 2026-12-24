@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
 {% block content %}
-<a class="back-link" href="/">← Афиша</a>
+<div class="top-nav-row">
+  <a class="back-link" href="/">← Афиша</a>
+</div>
 <h1>{{ movie.title }}</h1>
-<p class="session-meta">{{ session.start_time.strftime('%d.%m.%Y %H:%M') }} UTC · Занято {{ occupancy.booked }} из {{ occupancy.capacity }} мест</p>
+<p class="session-meta">{{ session.start_time.strftime('%d.%m.%Y %H:%M') }} · Занято {{ occupancy.booked }} из {{ occupancy.capacity }} мест</p>
 
 {% if block_reason %}
 <div class="alert-box">{{ block_reason }}</div>
@@ -11,7 +13,7 @@
 {% if can_book %}
 <form class="filters" method="get">
   <label>Соседние места
-    <input name="count" type="number" min="1" placeholder="Например, 3" required value="{{ request.args.get('count','') }}">
+    <input class="seat-count-input" name="count" type="number" min="1" max="5" placeholder="Например, 3" required value="{{ request.args.get('count','') }}">
   </label>
   <button>Подобрать</button>
 </form>
@@ -79,14 +81,36 @@
 
 {% if can_book %}
 <script>
+const MAX_SEATS = 5;
 const boxes = [...document.querySelectorAll('input[name=seat_ids]')];
 const tariff = document.getElementById('tariff');
+const limitNote = document.getElementById('seatLimitNote');
+let limitTimer = null;
+
+function showLimitWarning() {
+  if (!limitNote) return;
+  limitNote.hidden = false;
+  clearTimeout(limitTimer);
+  limitTimer = setTimeout(() => { limitNote.hidden = true; }, 3000);
+}
+
 function price() {
   const m = tariff.selectedOptions[0]?.dataset.multiplier || 0;
-  const total = Number('{{ session.base_price }}') * Number(m) * boxes.filter(b => b.checked).length;
+  const selectedCount = boxes.filter(b => b.checked).length;
+  const total = Number('{{ session.base_price }}') * Number(m) * selectedCount;
   document.getElementById('total').textContent = total.toFixed(2);
+  if (selectedCount < MAX_SEATS && limitNote && !limitNote.hidden) {
+    limitNote.hidden = true;
+  }
 }
-boxes.forEach(b => b.addEventListener('change', price));
+
+boxes.forEach(b => b.addEventListener('change', function () {
+  if (this.checked && boxes.filter(x => x.checked).length > MAX_SEATS) {
+    this.checked = false;
+    showLimitWarning();
+  }
+  price();
+}));
 tariff.addEventListener('change', price);
 price();
 </script>

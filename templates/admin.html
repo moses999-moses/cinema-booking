@@ -6,7 +6,7 @@
     <p class="muted">Управление каталогом, бронированиями, аналитикой, импортом и резервными копиями.</p>
   </div>
   <div class="head-actions">
-    <a class="btn-link" href="/admin/import">Импорт CSV/JSON</a>
+    <button type="button" class="btn-link" id="openImportModal">Импорт CSV/JSON</button>
     <a class="btn-link" href="/admin/backups">Резервные копии</a>
   </div>
 </div>
@@ -27,6 +27,45 @@
   {% endif %}
 </section>
 {% endif %}
+
+<section class="panel panel-roles">
+  <h2>Назначение ролей пользователям</h2>
+  <p class="muted">Управление ролями учётных записей с фиксацией изменений в журнале действий.</p>
+  <table class="roles-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Пользователь</th>
+        <th>Текущая роль</th>
+        <th>Изменить роль</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>#{{ u.id }}</td>
+        <td><strong>{{ u.username }}</strong></td>
+        <td><span class="badge role-badge role-{{ u.role }}">{{ u.role }}</span></td>
+        <td>
+          <form method="post" action="/admin/users/{{ u.id }}/role" class="inline-role-form">
+            <select name="role" class="role-select" aria-label="Роль для {{ u.username }}">
+              <option value="user" {% if u.role == 'user' %}selected{% endif %}>user</option>
+              <option value="cashier" {% if u.role == 'cashier' %}selected{% endif %}>cashier</option>
+              <option value="viewer" {% if u.role == 'viewer' %}selected{% endif %}>viewer</option>
+              <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
+            </select>
+            <button type="submit" class="btn-sm">Сохранить</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="4" class="muted">Пользователи не найдены.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
 
 <section class="panel">
   <h2>Аналитика за период</h2>
@@ -106,7 +145,7 @@
     </div>
     <table>
       <thead>
-        <tr><th class="col-check"><input type="checkbox" onclick="toggleAll('booking_ids', this.checked, 'booking-count')"></th><th>ID</th><th>Сеанс</th><th>Сумма</th><th>Статус</th><th>Дата UTC</th></tr>
+        <tr><th class="col-check"><input type="checkbox" onclick="toggleAll('booking_ids', this.checked, 'booking-count')"></th><th>ID</th><th>Сеанс</th><th>Сумма</th><th>Статус</th><th>Дата</th></tr>
       </thead>
       <tbody>
         {% for b in all_bookings %}
@@ -129,7 +168,7 @@
 <section class="panel">
   <h2>Заполняемость сеансов</h2>
   <table>
-    <thead><tr><th>Сеанс</th><th>Дата UTC</th><th>Занято</th></tr></thead>
+    <thead><tr><th>Сеанс</th><th>Дата</th><th>Занято</th></tr></thead>
     <tbody>
       {% for s in sessions %}
       <tr>
@@ -145,7 +184,7 @@
 <section class="panel">
   <h2>Журнал действий</h2>
   <table>
-    <thead><tr><th>Дата UTC</th><th>Пользователь</th><th>Действие</th><th>Сущность</th><th>Детали</th></tr></thead>
+    <thead><tr><th>Дата</th><th>Пользователь</th><th>Действие</th><th>Сущность</th><th>Детали</th></tr></thead>
     <tbody>
       {% for log in logs %}
       <tr>
@@ -175,4 +214,55 @@ function confirmBulk(name, msg) {
   return confirm(msg + ' (выбрано: ' + n + ')');
 }
 </script>
+
+<div class="modal-backdrop" id="importModal" hidden>
+  <div class="modal-card import-modal-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="importModalTitle">Импорт фильмов</h3>
+        <div class="profile-role-note">Загрузка из CSV или JSON с проверкой структуры, дубликатов и бизнес-правил.</div>
+      </div>
+      <button type="button" class="modal-close" id="closeImportModal" aria-label="Закрыть">✕</button>
+    </div>
+    <form method="post" action="/admin/import" enctype="multipart/form-data" class="stack-form import-modal-form">
+      <div class="file-upload-row">
+        <label class="file-upload-label" for="adminImportFile">
+          <input id="adminImportFile" class="file-upload-native" type="file" name="file" accept=".csv,.json" required>
+          <span class="file-upload-btn">Выбрать файл</span>
+          <span class="file-upload-name" id="adminImportFileName" hidden></span>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="submit">Загрузить и проверить</button>
+        <button type="button" class="btn-secondary" id="cancelImportModal">Отмена</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+  (function () {
+    const modal = document.getElementById('importModal');
+    const openBtn = document.getElementById('openImportModal');
+    const closeBtn = document.getElementById('closeImportModal');
+    const cancelBtn = document.getElementById('cancelImportModal');
+    const fileInput = document.getElementById('adminImportFile');
+    const fileName = document.getElementById('adminImportFileName');
+    if (!modal || !openBtn) return;
+    const open = () => { modal.hidden = false; };
+    const close = () => { modal.hidden = true; };
+    openBtn.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (cancelBtn) cancelBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    if (fileInput && fileName) {
+      fileInput.addEventListener('change', () => {
+        const has = Boolean(fileInput.files && fileInput.files.length);
+        fileName.textContent = has ? fileInput.files[0].name : '';
+        fileName.hidden = !has;
+        fileName.classList.toggle('has-file', has);
+      });
+    }
+  })();
+</script>
+
 {% endblock %}

@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Рабочее место кассира</h1>
+    <p class="muted">Поиск, оформление и отмена любых бронирований на кассе.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn-link" href="/">Перейти к афише для оформления</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><small>Активных броней</small><strong>{{ active_count }}</strong></div>
+  <div class="kpi"><small>Отменённых броней</small><strong>{{ cancelled_count }}</strong></div>
+  <div class="kpi"><small>Сумма активных заказов</small><strong>{{ total_revenue }} ₽</strong></div>
+</div>
+
+<section class="panel">
+  <h2>Все бронирования</h2>
+  <form class="filters" method="get" action="/cashier">
+    <input type="number" name="bid" min="1" placeholder="Номер брони" value="{{ bid_query }}">
+    <select name="status">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Все статусы</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Только активные</option>
+      <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Только отменённые</option>
+    </select>
+    <button type="submit">Найти</button>
+    <a class="btn-link" href="/cashier">Сбросить</a>
+  </form>
+
+  <table class="bookings-table">
+    <thead>
+      <tr>
+        <th>№</th>
+        <th>Клиент</th>
+        <th>Фильм и сеанс</th>
+        <th>Места</th>
+        <th>Сумма</th>
+        <th>Статус</th>
+        <th class="col-actions">Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in bookings %}
+      {% set s = screenings_map[b.screening_id] %}
+      {% set m = movies_map[b.screening_id] %}
+      {% set u = users_map.get(b.user_id) %}
+      <tr>
+        <td><a class="booking-id-link" href="/bookings/{{ b.id }}">#{{ b.id }}</a></td>
+        <td>{{ u.username if u else '—' }}</td>
+        <td>
+          <a class="session-link" href="/screenings/{{ s.id }}">{{ m.title }}</a><br>
+          <span class="muted">{{ s.start_time.strftime('%d.%m %H:%M') }}</span>
+        </td>
+        <td class="seats-cell">
+          {% for seat in seats_map[b.id] %}
+            <span class="seat-tag">Ряд {{ seat.row_num }}, место {{ seat.seat_num }}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endfor %}
+        </td>
+        <td class="price-cell">{{ b.total_price }} ₽</td>
+        <td>
+          {% if b.is_active() %}
+            <span class="badge-ok">Активна</span>
+          {% else %}
+            <span class="badge-muted">Отменена</span>
+          {% endif %}
+        </td>
+        <td class="col-actions">
+          {% if b.is_active() %}
+            <form class="inline-form" method="post" action="/bookings/{{ b.id }}/cancel" data-confirm="Вы действительно хотите отменить бронь #{{ b.id }}?">
+              <button type="submit" class="btn-danger btn-sm">Отменить</button>
+            </form>
+          {% else %}
+            <a class="btn-link btn-sm" href="/bookings/{{ b.id }}">Детали</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty-cell">Бронирования не найдены.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

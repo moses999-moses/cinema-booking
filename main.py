@@ -22,7 +22,7 @@ from demo import seed
 
 
 def create_app(db=None, backup_dir=None):
-    from flask import Flask, Response, render_template, request, redirect, url_for, session as flask_session
+    from flask import Flask, Response, render_template, request, redirect, url_for, flash, session as flask_session
 
     app = Flask(__name__)
     app.secret_key = os.getenv('SECRET_KEY', 'cinema-dev-secret-key-change-in-prod')
@@ -48,9 +48,39 @@ def create_app(db=None, backup_dir=None):
             flask_session.pop('user_id', None)
             return None
 
+
+    def add_notification(user_id, kind, title, message):
+        with db.transaction(write=True) as tx:
+            tx.execute(
+                'INSERT INTO notifications (user_id, kind, title, message) VALUES (?, ?, ?, ?)',
+                (user_id, kind, title, message),
+            )
+
+    def list_notifications(user_id, limit=25):
+        with db.transaction(write=False) as tx:
+            return tx.all(
+                'SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT ?',
+                (user_id, limit),
+            )
+
+    def unread_notifications_count(user_id):
+        with db.transaction(write=False) as tx:
+            row = tx.one(
+                'SELECT COUNT(*) AS cnt FROM notifications WHERE user_id=? AND is_read=?',
+                (user_id, False),
+            )
+            return int(row['cnt']) if row else 0
+
     @app.context_processor
     def inject_user():
-        return {'current_user': current_user()}
+        u = current_user()
+        if not u:
+            return {'current_user': None, 'notifications': [], 'unread_notifications': 0}
+        return {
+            'current_user': u,
+            'notifications': list_notifications(u.id, limit=20),
+            'unread_notifications': unread_notifications_count(u.id),
+        }
 
     def login_required(fn):
         @wraps(fn)
@@ -107,7 +137,11 @@ def create_app(db=None, backup_dir=None):
         next_url = request.form.get('next', '')
         if next_url and next_url.startswith('/'):
             return redirect(next_url)
-        return redirect(url_for('admin' if user.is_admin() else 'index'))
+        if user.is_admin():
+            return redirect(url_for('admin'))
+        if user.is_cashier():
+            return redirect(url_for('cashier_desk'))
+        return redirect(url_for('index'))
 
     @app.get('/register')
     def register():
@@ -127,6 +161,41 @@ def create_app(db=None, backup_dir=None):
             audit.log('logout', 'users', user.id, f'Выход {user.username}', user_id=user.id)
         flask_session.pop('user_id', None)
         return redirect(url_for('index'))
+
+
+    @app.post('/notifications/read')
+    @login_required
+    def notifications_read():
+        user = current_user()
+        with db.transaction(write=True) as tx:
+            tx.execute('UPDATE notifications SET is_read=? WHERE user_id=?', (True, user.id))
+        return ('', 204)
+
+    @app.post('/profile')
+    @login_required
+    def update_profile():
+        user = current_user()
+        username = request.form.get('username', '').strip()
+        current_password = request.form.get('current_password', '')
+        new_password = request.form.get('new_password', '')
+        updated = auth.update_profile(
+            user.id,
+            username=username,
+            current_password=current_password,
+            new_password=new_password,
+        )
+        audit.log(
+            'update_profile',
+            'users',
+            updated.id,
+            f'Обновлён профиль пользователя {updated.username}',
+            user_id=user.id,
+        )
+        details = f'Имя пользователя: {updated.username}'
+        if new_password:
+            details += ' · Пароль изменён'
+        add_notification(user.id, 'profile', 'Профиль обновлён', details)
+        return redirect(request.referrer or url_for('index'))
 
     @app.get('/')
     def index():
@@ -181,6 +250,8 @@ def create_app(db=None, backup_dir=None):
     @login_required
     def book(sid):
         user = current_user()
+        if user.is_viewer():
+            raise Forbidden('Роль наблюдателя не позволяет создавать бронирования')
         seat_ids = [parse_int(x, 'ID места') for x in request.form.getlist('seat_ids')]
         tariff_id = parse_int(request.form.get('tariff_id'), 'ID тарифа')
         created = bookings.create(sid, seat_ids, tariff_id, user_id=user.id)
@@ -188,6 +259,36 @@ def create_app(db=None, backup_dir=None):
             'create_booking', 'bookings', created.id,
             f'Сеанс #{sid}, мест: {len(seat_ids)}, сумма: {created.total_price}',
             user_id=user.id,
+        )
+        try:
+            s_obj = catalog.get_screening(sid)
+            m_obj = catalog.get_movie(s_obj.movie_id)
+            seat_rows = bookings.get_seats(created.id)
+            def _seat_part(x, keys):
+                if isinstance(x, dict):
+                    for k in keys:
+                        if k in x and x[k] is not None:
+                            return x[k]
+                    return '?'
+                for k in keys:
+                    v = getattr(x, k, None)
+                    if v is not None:
+                        return v
+                return '?'
+
+            seat_labels = ', '.join(
+                f"ряд {_seat_part(x, ('row_num', 'row_number'))} место {_seat_part(x, ('seat_num', 'seat_number'))}"
+                for x in seat_rows
+            )
+            dt_str = s_obj.start_time.strftime('%d.%m %H:%M') if hasattr(s_obj.start_time, 'strftime') else str(s_obj.start_time)
+            msg = f"{m_obj.title} · {dt_str} · {seat_labels} · Стоимость: {created.total_price} ₽"
+        except Exception:
+            msg = f"Сеанс #{sid} · мест: {len(seat_ids)} · Стоимость: {created.total_price} ₽"
+        add_notification(
+            user.id,
+            'receipt',
+            f'Бронь #{created.id} · {created.total_price} ₽',
+            msg,
         )
         return redirect(url_for('booking', bid=created.id))
 
@@ -217,7 +318,7 @@ def create_app(db=None, backup_dir=None):
     def booking(bid):
         user = current_user()
         item = bookings.get(bid)
-        if not user.is_admin() and item.user_id != user.id:
+        if not user.can_manage_bookings() and not user.is_viewer() and item.user_id != user.id:
             raise Forbidden('Вы можете просматривать только свои бронирования')
         s = catalog.get_screening(item.screening_id)
         m = catalog.get_movie(s.movie_id)
@@ -234,10 +335,16 @@ def create_app(db=None, backup_dir=None):
     def cancel(bid):
         user = current_user()
         item = bookings.get(bid)
-        if not user.is_admin() and item.user_id != user.id:
+        if not user.can_manage_bookings() and item.user_id != user.id:
             raise Forbidden('Нельзя отменять чужое бронирование')
         bookings.cancel(bid)
         audit.log('cancel_booking', 'bookings', bid, 'Отмена бронирования', user_id=user.id)
+        add_notification(
+            item.user_id,
+            'cancel',
+            f'Бронь #{bid} отменена',
+            f'Ваша бронь #{bid} была отменена.',
+        )
         return redirect(url_for('booking', bid=bid))
 
     @app.get('/bookings')
@@ -261,11 +368,63 @@ def create_app(db=None, backup_dir=None):
             report=report,
             logs=logs,
             bulk_result=bulk_result,
+            users=auth.list_users(),
+        )
+
+
+    @app.get('/cashier')
+    @login_required
+    def cashier_desk():
+        user = current_user()
+        if not user.can_manage_bookings():
+            raise Forbidden('Рабочее место кассира доступно только кассиру и администратору')
+        bid_query = request.args.get('bid', '').strip()
+        status_filter = request.args.get('status', 'all').strip()
+        all_items = bookings.list()
+        users_map = {u.id: u for u in auth.list_users()}
+        screenings_map = {}
+        movies_map = {}
+        seats_map = {}
+        rows = []
+        for b in all_items:
+            if bid_query and str(b.id) != bid_query:
+                continue
+            if status_filter == 'active' and not b.is_active():
+                continue
+            if status_filter == 'cancelled' and b.is_active():
+                continue
+            if b.screening_id not in screenings_map:
+                s = catalog.get_screening(b.screening_id)
+                screenings_map[b.screening_id] = s
+                movies_map[b.screening_id] = catalog.get_movie(s.movie_id)
+            seats_map[b.id] = bookings.get_seats(b.id)
+            rows.append(b)
+        active_count = sum(1 for b in all_items if b.is_active())
+        cancelled_count = sum(1 for b in all_items if not b.is_active())
+        total_revenue = sum((b.total_price for b in all_items if b.is_active()), 0)
+        sessions = catalog.list_screenings(include_archived=False, sort='start_time')
+        halls = {h.id: h for h in catalog.list_halls()}
+        return render_template(
+            'cashier.html',
+            bookings=rows,
+            users_map=users_map,
+            screenings_map=screenings_map,
+            movies_map=movies_map,
+            seats_map=seats_map,
+            bid_query=bid_query,
+            status_filter=status_filter,
+            active_count=active_count,
+            cancelled_count=cancelled_count,
+            total_revenue=total_revenue,
+            sessions=sessions,
+            halls=halls,
         )
 
     @app.get('/admin')
-    @admin_required
+    @login_required
     def admin():
+        if not current_user().can_view_analytics():
+            raise Forbidden('Доступ разрешён только администратору или наблюдателю')
         date_from = request.args.get('date_from', '').strip() or None
         date_to = request.args.get('date_to', '').strip() or None
         return render_admin(date_from=date_from, date_to=date_to)
@@ -383,7 +542,7 @@ def create_app(db=None, backup_dir=None):
         report = analytics.summary(date_from=date_from, date_to=date_to)
         buf = io.StringIO()
         writer = csv.writer(buf, delimiter=';')
-        writer.writerow(['ID', 'Сеанс', 'Фильм', 'Тариф', 'Мест', 'Сумма', 'Статус', 'Дата UTC'])
+        writer.writerow(['ID', 'Сеанс', 'Фильм', 'Тариф', 'Мест', 'Сумма', 'Статус', 'Дата'])
         for r in report['bookings']:
             writer.writerow([
                 r['id'], r['screening_id'], r['movie_title'], r['tariff_name'],
@@ -493,6 +652,22 @@ def create_app(db=None, backup_dir=None):
         archived = request.form.get('archived') == '1'
         seats.archive_tariff(tariff_id, archived=archived)
         audit.log('archive_tariff' if archived else 'restore_tariff', 'tariffs', tariff_id, '', user_id=user.id)
+        return redirect(url_for('admin'))
+
+
+    @app.post('/admin/users/<int:user_id>/role')
+    @admin_required
+    def admin_set_user_role(user_id):
+        actor = current_user()
+        new_role = request.form.get('role', '').strip()
+        updated = auth.set_role(user_id, new_role, actor_id=actor.id)
+        audit.log(
+            'set_role',
+            'users',
+            updated.id,
+            f'Пользователю {updated.username} назначена роль {updated.role}',
+            user_id=actor.id,
+        )
         return redirect(url_for('admin'))
 
     return app

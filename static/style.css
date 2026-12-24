@@ -1603,3 +1603,799 @@ select {
   border-color: var(--accent);
 }
 >>>>>>> 28d9946 (добавление нового функционала)
+
+/* Профиль (модальное окно) и карточка ролей */
+.account-profile-btn {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  padding: 16px;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  position: relative;
+  z-index: 2001;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.modal-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stack-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.panel-roles {
+  position: relative;
+  z-index: 30;
+  overflow: visible;
+}
+
+.panel-roles .role-select,
+.panel-roles select {
+  position: relative;
+  z-index: 60;
+}
+
+.inline-role-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Harmonized inputs, profile modal & role management */
+.profile-modal-card {
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.profile-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.profile-form .field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.profile-form label {
+  font-weight: 600;
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.field-hint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field-input,
+.profile-form input[type="text"],
+.profile-form input[type="password"],
+.panel-roles select,
+.role-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 14px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field-input::placeholder,
+.profile-form input::placeholder {
+  color: #64748b;
+}
+
+.field-input:hover,
+.profile-form input:hover,
+.panel-roles select:hover,
+.role-select:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.field-input:focus,
+.profile-form input:focus,
+.panel-roles select:focus,
+.role-select:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: lowercase;
+}
+
+.role-badge.role-admin {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+
+.role-badge.role-user {
+  background: #e2e8f0;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+.roles-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.roles-table tbody tr:hover {
+  background: #eff6ff;
+}
+
+.inline-role-form .role-select {
+  width: auto;
+  min-width: 120px;
+  padding: 7px 10px;
+}
+
+/* Compact profile modal aligned to form fields */
+.profile-modal-card {
+  width: 100%;
+  max-width: 360px !important;
+  padding: 20px 22px !important;
+}
+
+.profile-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+.profile-form .field-row {
+  margin-bottom: 10px;
+}
+
+.profile-form .modal-actions {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Profile modal: full-width inputs aligned with top badge & centered card */
+.profile-modal-card {
+  width: 100%;
+  max-width: 400px !important;
+  padding: 22px 24px !important;
+}
+
+.profile-modal-card .modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.profile-form {
+  width: 100%;
+}
+
+.profile-form .field-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.profile-form label {
+  width: 100%;
+  text-align: left;
+  margin: 0;
+}
+
+.profile-form .field-input,
+.profile-form input[type="text"],
+.profile-form input[type="password"] {
+  width: 100% !important;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.profile-form .modal-actions {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.profile-role-note {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.role-badge.role-cashier {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.role-badge.role-viewer {
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #7dd3fc;
+}
+
+
+/* Circular notifications bell & popover */
+.notif-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+  .notif-trigger {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0 !important;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+.notif-trigger svg {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.notif-trigger:hover,
+.notif-menu.open .notif-trigger {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--navy);
+}
+
+.notif-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 340px;
+  max-width: 90vw;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  z-index: 130;
+}
+
+.notif-menu.open .notif-popover {
+  display: block;
+}
+
+.notif-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 14px;
+}
+
+.notif-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notif-item {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.notif-item:last-child {
+  border-bottom: none;
+}
+
+.notif-item.is-unread {
+  background: #eff6ff;
+}
+
+.notif-item-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.notif-item-msg {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.notif-item.kind-receipt .notif-item-title {
+  color: var(--accent-hover);
+}
+
+.notif-item.kind-cancel .notif-item-title {
+  color: #991b1b;
+}
+
+.notif-empty {
+  padding: 20px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* Styled confirm modal */
+.confirm-modal-card {
+  max-width: 390px;
+  text-align: center;
+}
+
+.confirm-modal-card .modal-head {
+  justify-content: center;
+  position: relative;
+}
+
+.confirm-modal-card .modal-close {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.confirm-modal-text {
+  font-size: 15px;
+  color: var(--text);
+  margin: 6px 0 18px;
+}
+
+.confirm-modal-actions {
+  justify-content: center;
+  gap: 10px;
+}
+
+/* App-styled import panel & modal */
+.import-panel {
+  padding: 20px 24px;
+}
+
+.import-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.import-modal-card {
+  width: 100%;
+  max-width: 460px !important;
+  padding: 22px 24px !important;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.import-modal-card .modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.file-upload-row {
+  width: 100%;
+}
+
+.file-upload-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.file-upload-label:hover {
+  background: transparent;
+}
+
+.file-upload-label:focus-within .file-upload-btn {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.file-upload-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.file-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 22px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  color: #1d4ed8;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.file-upload-label:hover .file-upload-btn {
+  background: #dbeafe;
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+.file-upload-name {
+  font-size: 14px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-upload-name.has-file {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.top-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 40px;
+  margin-bottom: 10px;
+}
+
+.top-nav-row .back-link {
+  margin-bottom: 0;
+}
+
+.seat-count-input {
+  width: 170px;
+  min-width: 170px;
+}
+
+.seat-limit-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1500;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.seat-limit-note {
+  margin: 0;
+  padding: 9px 18px;
+  width: fit-content;
+  max-width: 85vw;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: 10px;
+  background: var(--err-bg);
+  color: var(--err-text);
+  border: 1px solid #fca5a5;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+
+/* Movie posters inside billboard cards */
+.movie-poster {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0f172a;
+  margin-bottom: 4px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
+}
+
+.movie-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.22s ease;
+}
+
+.movie-card.is-clickable:hover .movie-poster img {
+  transform: scale(1.03);
+}
+
+/* Compact movie cards and posters (v16) */
+.cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+}
+@media (max-width: 1200px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 860px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 560px) {
+  .cards {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.cards article.movie-card {
+  min-height: auto;
+  padding: 14px 15px;
+  gap: 9px;
+  border-radius: 14px;
+}
+
+.movie-poster {
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  margin-bottom: 2px;
+}
+
+.cards article.movie-card .meta {
+  font-size: 12px;
+  padding: 3px 10px;
+}
+
+.cards article.movie-card h2 {
+  font-size: 18px;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.cards article.movie-card p {
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.cards article.movie-card .showtimes {
+  gap: 5px;
+  padding-top: 8px;
+}
+
+.cards article.movie-card .showtime-chip {
+  font-size: 12.5px;
+}
+
+/* Slightly larger filters bar (v16) */
+.filters {
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.filters input,
+.filters select,
+.filters .custom-select-btn,
+.filters .custom-date-btn {
+  padding: 12px 18px;
+  font-size: 16.5px;
+  border-radius: 12px;
+  min-height: 48px;
+}
+
+.filters .custom-select,
+.filters .custom-date {
+  min-width: 220px;
+}
+
+.filters input[name="q"] {
+  min-width: 245px;
+}
+
+.filters button {
+  padding: 12px 24px;
+  font-size: 16.5px;
+  border-radius: 12px;
+  min-height: 48px;
+}
+
+/* 3 cards per row (larger) + slightly more compact filters bar (v17) */
+.cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 22px !important;
+}
+@media (max-width: 1080px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 680px) {
+  .cards {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.cards article.movie-card {
+  min-height: 260px;
+  padding: 20px 22px;
+  gap: 12px;
+  border-radius: 16px;
+}
+
+.movie-poster {
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  margin-bottom: 4px;
+}
+
+.cards article.movie-card .meta {
+  font-size: 13.5px;
+  padding: 4px 12px;
+}
+
+.cards article.movie-card h2 {
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.cards article.movie-card p {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.cards article.movie-card .showtimes {
+  gap: 7px;
+  padding-top: 12px;
+}
+
+.cards article.movie-card .showtime-chip {
+  font-size: 13.5px;
+}
+
+.filters {
+  gap: 9px;
+  margin-bottom: 16px;
+}
+
+.filters input,
+.filters select,
+.filters .custom-select-btn,
+.filters .custom-date-btn {
+  padding: 9px 14px;
+  font-size: 14.5px;
+  border-radius: 10px;
+  min-height: 40px;
+}
+
+.filters .custom-select,
+.filters .custom-date {
+  min-width: 185px;
+}
+
+.filters input[name="q"] {
+  min-width: 200px;
+}
+
+.filters button {
+  padding: 9px 18px;
+  font-size: 14.5px;
+  border-radius: 10px;
+  min-height: 40px;
+}

@@ -5,54 +5,50 @@
     <h1>Импорт фильмов</h1>
     <p class="muted">Загрузка из CSV или JSON с проверкой структуры, дубликатов и бизнес-правил.</p>
   </div>
-  <a class="btn-link" href="/admin">← В панель администратора</a>
+  <div class="head-actions">
+    <a class="btn-link" href="/admin">← В панель администратора</a>
+  </div>
 </div>
 
-<section class="panel">
-  <form method="post" action="/admin/import" enctype="multipart/form-data" class="inline-form">
-    <input type="file" name="file" accept=".csv,.json" required>
+<section class="panel import-panel">
+  <form method="post" action="/admin/import" enctype="multipart/form-data" class="import-inline-form">
+    <label class="file-upload-label" for="pageImportFile">
+      <input id="pageImportFile" class="file-upload-native" type="file" name="file" accept=".csv,.json" required>
+      <span class="file-upload-btn">Выбрать файл</span>
+      <span class="file-upload-name" id="pageImportFileName" hidden></span>
+    </label>
     <button type="submit">Загрузить и проверить</button>
   </form>
-  <p class="hint">Обязательные поля: <code>title</code>, <code>genre</code>, <code>description</code>, <code>duration_min</code> (1–600), <code>age_rating</code> (0, 6, 12, 16, 18).</p>
 </section>
 
 {% if preview %}
 <section class="panel">
-  <h2>Предварительный просмотр: {{ preview.filename }}</h2>
-  <div class="kpi-grid">
-    <div class="kpi"><small>Всего строк</small><strong>{{ preview.total }}</strong></div>
-    <div class="kpi"><small>Готово к импорту</small><strong>{{ preview.valid|length }}</strong></div>
-    <div class="kpi"><small>Отклонено</small><strong>{{ preview.errors|length }}</strong></div>
-  </div>
+  <h2>Предварительная проверка</h2>
+  <p class="muted">
+    Валидных строк: <strong>{{ preview.valid|length }}</strong> ·
+    С ошибками: <strong>{{ preview.errors|length }}</strong>
+  </p>
 
   {% if preview.valid %}
-  <h3>Корректные записи</h3>
-  <table>
-    <thead><tr><th>Строка</th><th>Название</th><th>Жанр</th><th>Мин.</th><th>Возраст</th></tr></thead>
-    <tbody>
-      {% for r in preview.valid %}
-      <tr>
-        <td>{{ r.row }}</td><td>{{ r.title }}</td><td>{{ r.genre }}</td><td>{{ r.duration_min }}</td><td>{{ r.age_rating }}+</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <form method="post" action="/admin/import/confirm" class="confirm-bar" onsubmit="return confirm('Подтвердить импорт {{ preview.valid|length }} записей?');">
-    <input type="hidden" name="filename" value="{{ preview.filename }}">
-    <input type="hidden" name="payload_json" value="{{ payload_json }}">
+  <form method="post" action="/admin/import/confirm" class="confirm-bar">
+    <input type="hidden" name="import_token" value="{{ import_token }}">
     <button type="submit">Подтвердить импорт ({{ preview.valid|length }})</button>
-    <a class="btn-link" href="/admin/import">Отмена</a>
   </form>
   {% endif %}
 
   {% if preview.errors %}
-  <h3>Отчёт об ошибках</h3>
   <table>
-    <thead><tr><th>Строка</th><th>Название</th><th>Причина отказа</th></tr></thead>
+    <thead>
+      <tr>
+        <th>Строка</th>
+        <th>Причина</th>
+      </tr>
+    </thead>
     <tbody>
-      {% for e in preview.errors %}
+      {% for err in preview.errors %}
       <tr class="row-error">
-        <td>{{ e.row }}</td><td>{{ e.title or '—' }}</td><td>{{ e.reason }}</td>
+        <td>{{ err.row or err.index or '—' }}</td>
+        <td>{{ err.reason or err.error or err }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -63,32 +59,25 @@
 
 {% if result %}
 <section class="panel">
-  <h2>Результат импорта ({{ filename }})</h2>
-  <div class="kpi-grid">
-    <div class="kpi"><small>Успешно импортировано</small><strong>{{ result.imported|length }}</strong></div>
-    <div class="kpi"><small>Отклонено</small><strong>{{ result.failed|length }}</strong></div>
+  <h2>Результат импорта{% if filename %}: {{ filename }}{% endif %}</h2>
+  <div class="notice-ok">
+    Импортировано: <strong>{{ result.imported|length }}</strong> ·
+    Отклонено: <strong>{{ result.failed|length }}</strong>
   </div>
-  {% if result.imported %}
-  <table>
-    <thead><tr><th>ID</th><th>Фильм</th></tr></thead>
-    <tbody>
-      {% for item in result.imported %}
-      <tr class="row-ok"><td>#{{ item.id }}</td><td>{{ item.title }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-  {% if result.failed %}
-  <h3>Отклонённые записи</h3>
-  <table>
-    <thead><tr><th>Строка</th><th>Название</th><th>Причина</th></tr></thead>
-    <tbody>
-      {% for f in result.failed %}
-      <tr class="row-error"><td>{{ f.row }}</td><td>{{ f.title }}</td><td>{{ f.reason }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
 </section>
 {% endif %}
+
+<script>
+  (function () {
+    const fileInput = document.getElementById('pageImportFile');
+    const fileName = document.getElementById('pageImportFileName');
+    if (!fileInput || !fileName) return;
+    fileInput.addEventListener('change', () => {
+      const has = Boolean(fileInput.files && fileInput.files.length);
+      fileName.textContent = has ? fileInput.files[0].name : '';
+      fileName.hidden = !has;
+      fileName.classList.toggle('has-file', has);
+    });
+  })();
+</script>
 {% endblock %}

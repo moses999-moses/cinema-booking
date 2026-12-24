@@ -14,7 +14,7 @@
     <h1>{{ movie.title if movie else 'Сеанс №' ~ booking.screening_id }}</h1>
     <p class="muted">
       Сеанс №{{ booking.screening_id }}
-      {% if screening %} · {{ screening.start_time.strftime('%d.%m.%Y %H:%M') }} UTC{% endif %}
+      {% if screening %} · {{ screening.start_time.strftime('%d.%m.%Y %H:%M') }}{% endif %}
     </p>
 
     <div class="booking-detail-rows">
@@ -32,7 +32,7 @@
       </div>
       <div class="booking-detail-row">
         <span>Дата оформления</span>
-        <strong>{{ booking.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</strong>
+        <strong>{{ booking.created_at.strftime('%d.%m.%Y %H:%M') }}</strong>
       </div>
       <div class="booking-detail-row">
         <span>Итоговая сумма</span>

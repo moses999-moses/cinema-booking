@@ -33,7 +33,7 @@
           <a class="session-link" href="/screenings/{{ b.screening_id }}">
             <span class="session-movie">{{ m.title if m else 'Сеанс №' ~ b.screening_id }}</span>
             {% if s %}
-              <span class="session-sub">Сеанс №{{ b.screening_id }} · {{ s.start_time.strftime('%d.%m %H:%M') }} UTC</span>
+              <span class="session-sub">Сеанс №{{ b.screening_id }} · {{ s.start_time.strftime('%d.%m %H:%M') }}</span>
             {% endif %}
           </a>
         </td>

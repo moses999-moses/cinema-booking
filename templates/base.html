@@ -14,7 +14,12 @@
       {% if current_user %}
         <a href="/my-bookings">Мои брони</a>
         {% if current_user.is_admin() %}
+          <a href="/cashier">Касса</a>
           <a href="/admin">Администратор</a>
+        {% elif current_user.is_cashier() %}
+          <a href="/cashier">Касса</a>
+        {% elif current_user.is_viewer() %}
+          <a href="/admin">Аналитика</a>
         {% endif %}
       {% endif %}
       <form action="/bookings" method="get">
@@ -41,11 +46,99 @@
                 <small>ID аккаунта</small>
                 <strong>#{{ current_user.id }}</strong>
               </div>
+              <button type="button" class="btn-secondary btn-sm account-profile-btn" id="openProfileModal">Профиль</button>
               <form method="post" action="/logout" class="account-logout-form">
                 <button type="submit" class="btn-danger btn-sm">Выйти</button>
               </form>
             </div>
           </div>
+          <div class="notif-menu">
+            <button type="button" class="notif-trigger" aria-label="Уведомления" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              {% if unread_notifications > 0 %}
+                <span class="notif-badge" id="notifBadge">{{ unread_notifications }}</span>
+              {% endif %}
+            </button>
+            <div class="notif-popover">
+              <div class="notif-head">
+                <strong>Уведомления</strong>
+                {% if notifications %}
+                  <span class="muted">{{ notifications|length }}</span>
+                {% endif %}
+              </div>
+              <div class="notif-list">
+                {% for n in notifications %}
+                  <div class="notif-item {% if not n.is_read %}is-unread{% endif %} kind-{{ n.kind }}">
+                    <div class="notif-item-title">{{ n.title }}</div>
+                    <div class="notif-item-msg">{{ n.message }}</div>
+                  </div>
+                {% else %}
+                  <div class="notif-empty">Новых уведомлений нет</div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+          <div class="modal-backdrop" id="profileModal" hidden>
+            <div class="modal-card profile-modal-card" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+              <div class="modal-head">
+                <div class="profile-title-block">
+                  <h3 id="profileModalTitle">Профиль пользователя</h3>
+                  <div class="profile-meta">
+                    <span class="badge role-badge role-{{ current_user.role }}">{{ current_user.username }}</span>
+                    <span class="muted">ID #{{ current_user.id }} · {{ current_user.role }}</span>
+                  </div>
+                  <div class="profile-role-note">
+                    {% if current_user.is_admin() %}
+                      Полный доступ: управление фильмами, сеансами, ролями и аналитикой.
+                    {% elif current_user.is_cashier() %}
+                      Кассир: оформление и отмена любых бронирований.
+                    {% elif current_user.is_viewer() %}
+                      Наблюдатель: только просмотр афиши и аналитики.
+                    {% else %}
+                      Пользователь: просмотр афиши и управление своими бронями.
+                    {% endif %}
+                  </div>
+                </div>
+                <button type="button" class="modal-close" id="closeProfileModal" aria-label="Закрыть">✕</button>
+              </div>
+              <form method="post" action="/profile" class="stack-form profile-form">
+                <div class="field-row">
+                  <label for="profileUsername">Имя пользователя</label>
+                  <input id="profileUsername" class="field-input" type="text" name="username" value="{{ current_user.username }}" minlength="3" maxlength="100" required>
+                </div>
+                <div class="field-row">
+                  <label for="profileCurrentPassword">Текущий пароль <span class="field-hint">(для смены пароля)</span></label>
+                  <input id="profileCurrentPassword" class="field-input" type="password" name="current_password" autocomplete="current-password" placeholder="Введите текущий пароль">
+                </div>
+                <div class="field-row">
+                  <label for="profileNewPassword">Новый пароль <span class="field-hint">(оставьте пустым, если не меняете)</span></label>
+                  <input id="profileNewPassword" class="field-input" type="password" name="new_password" minlength="4" autocomplete="new-password" placeholder="Минимум 4 символа">
+                </div>
+                <div class="modal-actions">
+                  <button type="submit">Сохранить</button>
+                  <button type="button" class="btn-secondary" id="cancelProfileModal">Отмена</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <script>
+            (function () {
+              const modal = document.getElementById('profileModal');
+              const openBtn = document.getElementById('openProfileModal');
+              const closeBtn = document.getElementById('closeProfileModal');
+              const cancelBtn = document.getElementById('cancelProfileModal');
+              if (!modal || !openBtn) return;
+              const open = () => { modal.hidden = false; };
+              const close = () => { modal.hidden = true; };
+              openBtn.addEventListener('click', open);
+              if (closeBtn) closeBtn.addEventListener('click', close);
+              if (cancelBtn) cancelBtn.addEventListener('click', close);
+              modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+            })();
+          </script>
         {% else %}
           <a href="/login">Войти</a>
           <a href="/register">Регистрация</a>
@@ -338,6 +431,100 @@
       document.addEventListener('click', function () { closeAllPopovers(null); });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') closeAllPopovers(null);
+      });
+    })();
+  </script>
+
+  <div class="modal-backdrop" id="appConfirmModal" hidden>
+    <div class="modal-card confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle">
+      <div class="modal-head">
+        <h3 id="appConfirmTitle">Подтвердите действие</h3>
+        <button type="button" class="modal-close" id="appConfirmClose" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="confirm-modal-text" id="appConfirmText"></p>
+      <div class="modal-actions confirm-modal-actions">
+        <button type="button" class="btn-danger" id="appConfirmYes">Да, отменить</button>
+        <button type="button" class="btn-secondary" id="appConfirmNo">Нет</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      // Custom notification bell toggle + mark read
+      document.querySelectorAll('.notif-menu').forEach(function (menu) {
+        var trigger = menu.querySelector('.notif-trigger');
+        var pop = menu.querySelector('.notif-popover');
+        if (!trigger || !pop) return;
+        pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+        trigger.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+        trigger.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var willOpen = !menu.classList.contains('open');
+          document.querySelectorAll('.custom-select.open, .custom-date.open, .account-menu.open, .notif-menu.open').forEach(function (el) {
+            if (el !== menu) el.classList.remove('open');
+          });
+          menu.classList.toggle('open', willOpen);
+          trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          if (willOpen) {
+            var badge = document.getElementById('notifBadge');
+            if (badge) {
+              fetch('/notifications/read', { method: 'POST' }).then(function () {
+                badge.remove();
+                menu.querySelectorAll('.notif-item.is-unread').forEach(function (it) {
+                  it.classList.remove('is-unread');
+                });
+              }).catch(function () {});
+            }
+          }
+        });
+      });
+
+      // Custom styled confirm modal for forms with data-confirm="..."
+      var cModal = document.getElementById('appConfirmModal');
+      var cText = document.getElementById('appConfirmText');
+      var cYes = document.getElementById('appConfirmYes');
+      var cNo = document.getElementById('appConfirmNo');
+      var cClose = document.getElementById('appConfirmClose');
+      var pendingForm = null;
+
+      function closeConfirm() {
+        cModal.hidden = true;
+        pendingForm = null;
+      }
+
+      document.addEventListener('submit', function (e) {
+        var form = e.target;
+        var msg = form && form.getAttribute && form.getAttribute('data-confirm');
+        if (msg && !form.dataset.confirmed) {
+          e.preventDefault();
+          pendingForm = form;
+          cText.textContent = msg;
+          cModal.hidden = false;
+        }
+      });
+
+      if (cYes) {
+        cYes.addEventListener('click', function () {
+          if (pendingForm) {
+            var f = pendingForm;
+            f.dataset.confirmed = '1';
+            closeConfirm();
+            f.submit();
+          }
+        });
+      }
+      if (cNo) cNo.addEventListener('click', closeConfirm);
+      if (cClose) cClose.addEventListener('click', closeConfirm);
+      if (cModal) {
+        cModal.addEventListener('click', function (e) {
+          if (e.target === cModal) closeConfirm();
+        });
+      }
+      document.addEventListener('pointerdown', function () {
+        document.querySelectorAll('.notif-menu.open').forEach(function (el) { el.classList.remove('open'); });
+      });
+      document.addEventListener('click', function () {
+        document.querySelectorAll('.notif-menu.open').forEach(function (el) { el.classList.remove('open'); });
       });
     })();
   </script>
